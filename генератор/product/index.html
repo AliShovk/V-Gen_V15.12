@@ -41,9 +41,8 @@
 <form id="wizard">
   <section>
     <label>Название <input id="title" maxlength="48" required></label>
-    <label>Реплики — по одной на строку
-      <textarea id="lines" rows="6" required placeholder="Например: Как меняется вес на Луне?"></textarea>
-    </label>
+    <div id="lines"></div>
+    <button type="button" id="add-line" class="secondary">Добавить реплику</button>
     <small>До 12 реплик, не более 130 знаков каждая.</small>
   </section>
   <section hidden>
@@ -94,7 +93,9 @@ const modes = {character: {present:'Рассказ',action:'Действие'}, 
 const sections = [...document.querySelectorAll('form section')];
 let step = 0, id = '', busy = false;
 let sceneTemplate = 'character', sceneLines = [];
-const lines = () => el('lines').value.split('\n').map(t => t.trim()).filter(Boolean);
+const lines = () => [...el('lines').children].map(row => ({
+  id:row.dataset.lineId, text:row.querySelector('input').value.trim()
+}));
 const url = (action, projectId = id) => '/api/projects/' + projectId + (action ? '/' + action : '');
 function message(text) {el('message').textContent = text;}
 async function api(path, json, file) {
@@ -137,20 +138,45 @@ function sceneData() {
     return {...sceneLines[i], scene:v('scene'), params};
   });
 }
-function reconcileLines(texts, previous) {
-  const byText = new Map();
-  for (const row of previous) {
-    if (!byText.has(row.text)) byText.set(row.text, []);
-    byText.get(row.text).push(row);
-  }
-  return texts.map(text => byText.get(text)?.shift() || {
-    id:'line_'+crypto.randomUUID().replaceAll('-',''), text
+function updateLineControls() {
+  const rows = [...el('lines').children];
+  rows.forEach((row,i) => {
+    row.firstElementChild.textContent = 'Реплика '+(i+1);
+    const [up,down,remove] = row.querySelectorAll('button');
+    up.disabled = i === 0;
+    down.disabled = i === rows.length-1;
+    remove.disabled = rows.length === 1;
   });
+  el('add-line').disabled = rows.length >= 12;
+}
+function addLine(saved) {
+  const list = el('lines');
+  if (list.children.length >= 12) return;
+  const row = document.createElement('fieldset');
+  row.dataset.lineId = saved?.id || 'line_'+crypto.randomUUID().replaceAll('-','');
+  row.append(document.createElement('legend'));
+  input(row,'Текст','narration',saved?.text ?? '',{required:true,maxLength:130});
+  const controls = document.createElement('div');
+  controls.className = 'actions';
+  for (const [label, action] of [
+    ['Выше', () => {if (row.previousElementSibling) list.insertBefore(row,row.previousElementSibling);}],
+    ['Ниже', () => {if (row.nextElementSibling) list.insertBefore(row.nextElementSibling,row);}],
+    ['Удалить', () => {if (list.children.length > 1) row.remove();}]
+  ]) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'secondary'; button.textContent = label;
+    button.onclick = () => {action(); updateLineControls();};
+    controls.append(button);
+  }
+  row.append(controls);
+  list.append(row);
+  updateLineControls();
 }
 function scenes(initial) {
   const template = el('template').value;
-  const rows = reconcileLines(lines(), initial || sceneData());
-  const keepParams = Boolean(initial) || template === sceneTemplate;
+  const previous = initial || (template === sceneTemplate ? sceneData() : []);
+  const byId = new Map(previous.map(row => [row.id,row]));
+  const rows = lines().map(line => ({...byId.get(line.id), ...line}));
   el('scenes').replaceChildren();
   sceneTemplate = template;
   sceneLines = rows.map(({id,text}) => ({id,text}));
@@ -161,10 +187,9 @@ function scenes(initial) {
     row.append(legend);
     const scene = document.createElement('select');
     for (const [key,label] of Object.entries(modes[template])) scene.add(new Option(label,key));
-    const stored = keepParams ? line : undefined;
-    if (stored?.scene in modes[template]) scene.value = stored.scene;
+    if (line.scene in modes[template]) scene.value = line.scene;
     field(row, 'Вид сцены', scene, 'scene');
-    const p = stored?.params || {};
+    const p = line.params || {};
     input(row,'Заголовок сцены (необязательно)','heading',p.heading??'',{maxLength:48});
     if (template === 'comparison') {
       const grid = document.createElement('div');
@@ -269,7 +294,7 @@ el('wizard').onsubmit = async event => {
   }
   try {
     if (step === 0) {
-      if (!lines().length || lines().length>12 || lines().some(l=>l.length>130))
+      if (lines().some(l=>!l.text || l.text.length>130))
         throw new Error('Нужно от 1 до 12 реплик, до 130 знаков каждая');
       scenes();
     } else if (step === 1) provider();
@@ -283,6 +308,7 @@ el('wizard').onsubmit = async event => {
   } catch(error) {message(error.message);}
 };
 el('back').onclick = () => {message(''); show(step-1);};
+el('add-line').onclick = () => addLine();
 el('template').onchange = () => scenes();
 el('provider').onchange = provider;
 el('preview').onclick = () => job('preview');
@@ -291,6 +317,7 @@ el('open').onclick = () => api(url('open'),{}).catch(error=>message(error.messag
 el('new').onclick = () => {
   id = ''; message(''); el('wizard').reset(); el('scenes').replaceChildren();
   el('recordings').replaceChildren(); el('previews').replaceChildren();
+  el('lines').replaceChildren(); addLine();
   sceneLines = []; show(0);
 };
 el('load').onclick = async () => {
@@ -300,13 +327,14 @@ el('load').onclick = async () => {
     const found = el('existing').value;
     const data = await api('/api/projects/'+found);
     id = found;
-    el('title').value = data.title; el('lines').value = data.lines.map(x=>x.text).join('\n');
+    el('title').value = data.title;
+    el('lines').replaceChildren(); data.lines.forEach(addLine);
     el('template').value = data.template; el('provider').value = data.voice.provider;
     el('region').value = data.voice.region || ''; el('rate').value = data.voice.rate || 0;
     el('music').value = data.music; el('key').value = ''; el('recordings').replaceChildren();
     scenes(data.lines); provider(); show(0);
   } catch(error) {message(error.message);}
 };
-show(0); list().catch(error=>message(error.message));
+addLine(); show(0); list().catch(error=>message(error.message));
 </script>
 </html>
