@@ -9,7 +9,7 @@ DEFAULTS = {
               "workers": 3, "crf": 18, "preset": "medium"},
     "timeline": {"gap": 0.26, "min_duration": 25.0, "tail": 2.0},
     "voice": {"engine": "edge", "voice": "ru-RU-DmitryNeural", "rate": "+30%",
-              "proxy": "http://127.0.0.1:10809",
+              "proxy": "",
               "piper_bin": "C:/Users/Ali PC/.local/bin/piper.exe",
               "piper_model": "C:/Users/Ali PC/chalkboard/piper-models/ru_RU-dmitri-medium.onnx",
               "retries": 6},

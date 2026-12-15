@@ -31,7 +31,7 @@
 | `engine` | `edge` | `edge` (нейросетевой Microsoft) или `piper` (офлайн) |
 | `voice` | `ru-RU-DmitryNeural` | Голос Edge: `ru-RU-DmitryNeural` (муж.), `ru-RU-SvetlanaNeural` (жен.) |
 | `rate` | `+30%` | Темп речи. 25–35 % — «реилс-темп»; выше 40 % звучит неразборчиво |
-| `proxy` | `http://127.0.0.1:10809` | HTTP-прокси для Edge TTS (в РФ без него `NoAudioReceived`) |
+| `proxy` | `""` | Необязательный HTTP-прокси для Edge TTS |
 | `piper_bin`, `piper_model` | пути Windows | Офлайн-фолбэк |
 | `retries` | 6 | Повторы на `NoAudioReceived` с бэкоффом |
 

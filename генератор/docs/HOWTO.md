@@ -7,7 +7,8 @@ python -m pip install -r requirements.txt
 ffmpeg -version   # должен отвечать
 ```
 
-Проверьте `settings.json`: прокси для Edge TTS (или `"engine": "piper"`), шрифты, палитра.
+Проверьте `settings.json`: голос, шрифты и палитру. По умолчанию — Edge TTS
+с голосом `ru-RU-DmitryNeural`, без заданного прокси.
 
 ## 1. Сценарий — `lines.txt`
 
@@ -35,8 +36,8 @@ python tools/episode.py build <slug> --preview
 
 Частые проблемы:
 
-- `NoAudioReceived` — нет прокси/троттлинг. Проверьте `curl -x http://127.0.0.1:10809 https://api.ipify.org`,
-  скрипт сам ретраит 6 раз.
+- `NoAudioReceived` — проверьте доступ к Edge TTS. Если прямое подключение
+  недоступно, задайте рабочий `voice.proxy` или выберите `"engine": "piper"`.
 - Голос кажется медленным — поднимайте `rate` до `+35%`, но не выше.
 - Нужен женский — `--voice ru-RU-SvetlanaNeural`.
 

@@ -76,6 +76,18 @@ class OverlayTests(unittest.TestCase):
 
 
 class SettingsTests(unittest.TestCase):
+    def test_edge_dmitry_is_default_without_proxy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "settings.json"
+            for path in (ROOT / "settings.json", config):
+                with self.subTest(path=path):
+                    voice = settings_for_run(path)["voice"]
+                    self.assertEqual((voice["engine"], voice["voice"], voice["proxy"]),
+                                     ("edge", "ru-RU-DmitryNeural", ""))
+
+            config.write_text(json.dumps({"voice": {"proxy": "http://127.0.0.1:10809"}}), encoding="utf-8")
+            self.assertEqual(settings_for_run(config)["voice"]["proxy"], "http://127.0.0.1:10809")
+
     def test_relative_piper_model_keeps_sidecar_next_to_symlink(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp).resolve()
