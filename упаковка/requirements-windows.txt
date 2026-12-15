@@ -1,4 +1,0 @@
--r requirements-product.txt
-PyInstaller==6.19.0
-piper-tts==1.9.1
-onnxruntime==1.23.2

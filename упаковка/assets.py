@@ -50,12 +50,12 @@ def main():
     output = args.assets
     for name, digest in MODEL_HASHES.items():
         fetch(f"{VOICE_URL}/{name}", output / "models" / name, digest)
-    if not args.windows:
-        return
     for name, digest in FONT_FILES.items():
         fetch(f"{FONT_URL}/hinted/ttf/NotoSans/{name}", output / "fonts" / name, digest)
     fetch(f"{FONT_URL}/LICENSE", output / "fonts/OFL.txt",
           "0dab92d0544f7b233403f14b84a663bdbfa746982eda629e7f4f9ffe1b036feb")
+    if not args.windows:
+        return
     with tempfile.TemporaryDirectory() as tmp:
         archive = Path(tmp) / "ffmpeg.zip"
         fetch(FFMPEG_URL, archive, "e2aaeaa0fdbc397d4794828086424d4aaa2102cef1fb6874f6ffd29c0b88b673")

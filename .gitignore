@@ -1,5 +1,4 @@
-/.product-smoke/
-/build/
+/.venv/
 /dist/
 /генератор/product/assets/
 __pycache__/
