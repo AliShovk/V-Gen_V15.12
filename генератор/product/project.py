@@ -106,13 +106,8 @@ def validate(raw):
 def plan(project):
     template = project["template"]
     character = template == "character"
-    scenes = []
-    for row in project["lines"]:
-        tag = f'{template}/{row["scene"]}'
-        if not character:
-            params = row["params"]
-            tag += f'/{params["left_value"]:g}/{params["right_value"]:g}'
-        scenes.append(tag)
+    scenes = [f'{template}/{row["scene"]}' + ("" if character else "/2-items")
+              for row in project["lines"]]
     return {
         "hook": project["lines"][0]["text"],
         "hook_type": "реплика персонажа" if character else "сравнение",
