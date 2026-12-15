@@ -111,6 +111,7 @@ const modes = {character: {present:'Рассказ',action:'Действие'}, 
 const sections = [...document.querySelectorAll('form section')];
 let step = 0, id = '', busy = false;
 let sceneLines = [];
+const sceneEditors = new WeakMap();
 let savedRecordingHashes = {};
 const lines = () => [...el('lines').children].map(row => ({
   id:row.dataset.lineId, text:row.querySelector('input').value.trim()
@@ -149,14 +150,7 @@ function input(parent, title, name, value, options={}) {
   field(parent, title, node, name);
 }
 function sceneData() {
-  return [...el('scenes').children].map((row,i) => {
-    const v = name => row.querySelector('[name="'+name+'"]').value;
-    const template = v('line-template');
-    const params = {heading:v('heading')};
-    if (template === 'comparison') Object.assign(params, {left:v('left'), right:v('right'),
-      left_value:Number(v('left_value')), right_value:Number(v('right_value'))});
-    return {...sceneLines[i], template, scene:v('scene'), params};
-  });
+  return [...el('scenes').children].map((row,i) => ({...sceneLines[i], ...sceneEditors.get(row)()}));
 }
 function updateLineControls() {
   const rows = [...el('lines').children];
@@ -209,6 +203,15 @@ function scenes(initial) {
     field(row, 'Шаблон реплики', template, 'line-template');
     const controls = document.createElement('div');
     row.append(controls);
+    const drafts = {...line.drafts};
+    let current = template.value;
+    function remember() {
+      const v = name => controls.querySelector('[name="'+name+'"]').value;
+      const params = {heading:v('heading')};
+      if (current === 'comparison') Object.assign(params, {left:v('left'), right:v('right'),
+        left_value:v('left_value'), right_value:v('right_value')});
+      drafts[current] = {scene:v('scene'), params};
+    }
     function configure(sceneName, p) {
       controls.replaceChildren();
       const scene = document.createElement('select');
@@ -227,7 +230,17 @@ function scenes(initial) {
       }
     }
     configure(line.scene,line.params || {});
-    template.onchange = () => configure('',{heading:controls.querySelector('[name="heading"]').value});
+    template.onchange = () => {
+      remember();
+      const previous = drafts[current];
+      current = template.value;
+      const next = drafts[current];
+      configure(next?.scene,next?.params || {heading:previous.params.heading});
+    };
+    sceneEditors.set(row, () => {
+      remember();
+      return {template:current, ...drafts[current], drafts};
+    });
     el('scenes').append(row);
   });
 }
@@ -299,8 +312,15 @@ async function save() {
       uploads.push([url('recordings/'+node.name+'/'+suffix, projectId), audio]);
     }
   }
+  const rows = sceneData().map(({drafts,...line}) => {
+    if (line.template === 'comparison') {
+      const {left_value,right_value} = line.params;
+      line.params = {...line.params, left_value:Number(left_value), right_value:Number(right_value)};
+    }
+    return line;
+  });
   await api(url(null, projectId), {title:el('title').value, template:el('template').value,
-    lines:sceneData(), voice, music:el('music').value});
+    lines:rows, voice, music:el('music').value});
   for (const [path, audio] of uploads) await api(path, undefined, audio);
   if (voice.provider === 'recording') savedRecordingHashes = await api(url('recordings', projectId));
   await list();
