@@ -37,6 +37,9 @@
 
 ## Быстрый старт
 
+**Продуктовая бета 0.1.0:** [установка и первый ролик через браузер](генератор/product/USER_GUIDE.md).
+Команды ниже относятся к режиму разработки эпизодов на Python.
+
 ```bash
 cd генератор
 pip install -r requirements.txt          # pillow, numpy, scipy, edge-tts
