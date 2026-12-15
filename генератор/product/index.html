@@ -95,7 +95,7 @@ const sections = [...document.querySelectorAll('form section')];
 let step = 0, id = '', busy = false;
 let sceneTemplate = 'character', sceneLines = [];
 const lines = () => el('lines').value.split('\n').map(t => t.trim()).filter(Boolean);
-const url = action => '/api/projects/' + id + (action ? '/' + action : '');
+const url = (action, projectId = id) => '/api/projects/' + projectId + (action ? '/' + action : '');
 function message(text) {el('message').textContent = text;}
 async function api(path, json, file) {
   const response = await fetch(path, json === undefined && !file ? {} : {
@@ -190,10 +190,10 @@ async function list() {
 }
 async function save() {
   if (!id) id = 'project_'+crypto.randomUUID().replaceAll('-','').slice(0,10);
+  const projectId = id;
   const voice = {provider:el('provider').value, rate:Number(el('rate').value)};
   if (voice.provider === 'azure') voice.region = el('region').value.trim();
-  await api(url(), {title:el('title').value, template:el('template').value,
-    lines:sceneData(), voice, music:el('music').value});
+  const uploads = [];
   if (voice.provider === 'recording') {
     const files = [...el('recordings').querySelectorAll('input')];
     for (const [i,node] of files.entries()) {
@@ -201,9 +201,12 @@ async function save() {
       if (!audio) continue;
       const suffix = audio.name.split('.').pop().toLowerCase();
       if (!['wav','mp3'].includes(suffix)) throw new Error('Выберите WAV или MP3');
-      await api(url('recordings/'+(i+1)+'/'+suffix), undefined, audio);
+      uploads.push([url('recordings/'+(i+1)+'/'+suffix, projectId), audio]);
     }
   }
+  await api(url(null, projectId), {title:el('title').value, template:el('template').value,
+    lines:sceneData(), voice, music:el('music').value});
+  for (const [path, audio] of uploads) await api(path, undefined, audio);
   await list();
 }
 async function job(mode) {
@@ -251,7 +254,9 @@ el('wizard').onsubmit = async event => {
       scenes();
     } else if (step === 1) provider();
     else {
-      await save(); el('previews').replaceChildren(); el('status').textContent='';
+      setBusy(true);
+      try {await save();} finally {setBusy(false);}
+      el('previews').replaceChildren(); el('status').textContent='';
       el('open').hidden = true; el('download').hidden = true;
     }
     show(step+1);
