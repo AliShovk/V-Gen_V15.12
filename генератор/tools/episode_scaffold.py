@@ -15,11 +15,13 @@ from frame_cache import render_frames, save_frame
 
 
 def frame_at(t):
-    frame = Image.new("RGB", (F.CW, F.CH), F.CREAM)
+    frame = Image.new("RGBA", (F.CW, F.CH), F.CREAM)
     d = ImageDraw.Draw(frame)
     i = next((i for i, (a, b) in enumerate(F.SCENES) if a <= t < b), 0)
-    F.caption(d, t, *F.SCENES[i], F.T[i]["line"], y=1380)
-    return frame.resize((F.W, F.H), Image.LANCZOS)
+    caption = F.caption(d, t, *F.SCENES[i], F.T[i]["line"], y=1380)
+    if caption is not None:
+        frame.alpha_composite(caption)
+    return frame.convert("RGB").resize((F.W, F.H), Image.LANCZOS)
 
 
 def _work(job):

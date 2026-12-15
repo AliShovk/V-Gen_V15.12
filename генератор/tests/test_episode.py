@@ -122,9 +122,7 @@ class EpisodeTests(unittest.TestCase):
                 (ep / "lines.txt").write_text(plan["hook"] + "\n", encoding="utf-8")
                 src = ep / f"ep_{slug}.py"
                 text = src.read_text(encoding="utf-8").replace("F.CREAM", color)
-                # At test resolution the full-size example caption would be outside the frame.
-                src.write_text(text.replace('    F.caption(d, t, *F.SCENES[i], F.T[i]["line"], y=1380)\n', ""),
-                               encoding="utf-8")
+                src.write_text(text, encoding="utf-8")
                 voice = directory / f"voice_{slug}"
                 voice.mkdir()
                 with wave.open(str(voice / "line_00.wav"), "wb") as wav:
@@ -137,6 +135,11 @@ class EpisodeTests(unittest.TestCase):
 
             scene, voice_a = setup("first", PLAN, 0.056, "F.CREAM")
             _, voice_b = setup("second", OTHER, 0.072, "F.INK")
+
+            invocation("build", "first", "--preview", "--voice-from", str(voice_a))
+            preview = work / "first" / "preview" / "scene_00.png"
+            with Image.open(preview) as frame:
+                self.assertGreater(len(frame.getcolors(1 << 16)), 1)
 
             def build(slug, voice):
                 return invocation("build", slug, "--settings", str(config), "--voice-from", str(voice)).stdout
