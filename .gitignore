@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+Thumbs.db
+
+# сгенерированное: кадры, микс, озвучка, результат сборки
+генератор/frames/
+генератор/audio/
+генератор/voice/
+генератор/out*.mp4
+генератор/_build_*.mp4
+генератор/hook.mp4
+генератор/preview_cover.png
+генератор/preview_cover.jpg
+генератор/preview_loop.gif
+генератор/contact_sheet.jpg
+генератор/preview/*.png

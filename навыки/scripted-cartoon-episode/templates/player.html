@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>CLIP_TITLE</title>
+<!--
+  Локальный плеер для готового ролика: нужен, когда у .mp4 на машине нет ассоциации
+  (двойной клик / Start-Process <file> падают), и как способ показать видео прямо в чате.
+
+  Как пользоваться: скопировать рядом с рендером, заменить CLIP.mp4 и CLIP_TITLE, затем
+    1) в чате:      desktop_preview action=open url=C:\\path\\to\\player.html
+    2) в браузере:  Start-Process msedge -ArgumentList '--new-window','file:///C:/path/player.html'
+       (пробелы в пути -> %20, внутренних кавычек вокруг URL не ставить:
+        иначе Edge откроет страницу «Параметры»)
+
+  autoplay работает только вместе с `muted`. Если в ролике есть звук, который надо услышать,
+  убрать muted и оставить controls — пользователь нажмёт play сам.
+-->
+<style>
+  html,body{margin:0;padding:0;background:#0d1117;}
+  video{display:block;width:432px;max-width:100%;height:auto;background:#000;}
+  .bar{color:#e8dfd2;font:13px/1.5 system-ui,Segoe UI,Arial;padding:8px 2px 0;}
+  a{color:#8ec5ff;text-decoration:none;}
+</style>
+</head>
+<body>
+  <video src="CLIP.mp4" autoplay loop muted playsinline controls></video>
+  <div class="bar">CLIP.mp4 — <a href="CLIP.mp4" target="_blank">открыть в новой вкладке</a></div>
+</body>
+</html>

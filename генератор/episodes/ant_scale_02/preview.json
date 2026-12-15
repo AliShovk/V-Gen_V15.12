@@ -1,0 +1,34 @@
+{
+  "t": 4.9,
+  "kicker": "ЧТО, ЕСЛИ",
+  "title": [
+    "ТЫ СТАНЕШЬ",
+    "РАЗМЕРОМ",
+    "С МУРАВЬЯ?"
+  ],
+  "accent": 2,
+  "accent_color": "coral",
+  "badge": "×50",
+  "badge_color": "coral",
+  "badge_pos": [
+    0.79,
+    0.43
+  ],
+  "badge_rot": -8,
+  "focus": [
+    0.5,
+    0.62
+  ],
+  "zoom": 1.1,
+  "ring": {
+    "center": [
+      0.5,
+      0.615
+    ],
+    "rx": 0.315,
+    "ry": 0.175
+  },
+  "arrow": null,
+  "cta": null,
+  "ring_color": "mustard"
+}

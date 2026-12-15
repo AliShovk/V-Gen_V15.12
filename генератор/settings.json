@@ -1,0 +1,143 @@
+{
+  "video": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "supersample": 1.5,
+    "workers": 3,
+    "crf": 18,
+    "preset": "medium"
+  },
+  "timeline": {
+    "gap": 0.2,
+    "min_duration": 25.0,
+    "tail": 1.4
+  },
+  "voice": {
+    "engine": "edge",
+    "voice": "ru-RU-DmitryNeural",
+    "rate": "+30%",
+    "proxy": "http://127.0.0.1:10809",
+    "piper_bin": "C:/Users/Ali PC/.local/bin/piper.exe",
+    "piper_model": "C:/Users/Ali PC/chalkboard/piper-models/ru_RU-dmitri-medium.onnx",
+    "retries": 8
+  },
+  "audio": {
+    "voice_rms": 0.15,
+    "music_rms": 0.026,
+    "sfx_rms": 0.048,
+    "bpm": 96,
+    "lufs": -14.0,
+    "true_peak": -1.5,
+    "lra": 9
+  },
+  "preview": {
+    "enabled": true,
+    "hook": true,
+    "hook_seconds": 2.2,
+    "cover_png": "preview_cover.png",
+    "cover_jpg": "preview_cover.jpg",
+    "hook_file": "hook.mp4",
+    "kicker": "ЧТО, ЕСЛИ",
+    "cta": null,
+    "zoom": 1.06,
+    "focus": [
+      0.5,
+      0.58
+    ],
+    "ring": {
+      "center": [
+        0.5,
+        0.6
+      ],
+      "rx": 0.3,
+      "ry": 0.17
+    },
+    "arrow": null,
+    "badge_pos": [
+      0.8,
+      0.45
+    ],
+    "badge_rot": -7,
+    "accent_color": "coral",
+    "ring_color": null,
+    "sfx_rms": 0.1
+  },
+  "palette": {
+    "ink": [
+      45,
+      45,
+      45
+    ],
+    "cream": [
+      245,
+      240,
+      230
+    ],
+    "cream_d": [
+      236,
+      229,
+      214
+    ],
+    "floor": [
+      224,
+      212,
+      192
+    ],
+    "coral": [
+      224,
+      122,
+      95
+    ],
+    "mustard": [
+      242,
+      204,
+      143
+    ],
+    "teal": [
+      129,
+      178,
+      154
+    ],
+    "teal_d": [
+      98,
+      146,
+      124
+    ],
+    "sky": [
+      206,
+      226,
+      232
+    ],
+    "white": [
+      255,
+      251,
+      244
+    ],
+    "blue": [
+      87,
+      117,
+      144
+    ],
+    "sand": [
+      236,
+      214,
+      178
+    ],
+    "green": [
+      96,
+      142,
+      110
+    ]
+  },
+  "fonts": {
+    "bold": "C:/Windows/Fonts/segoeuib.ttf",
+    "regular": "C:/Windows/Fonts/segoeui.ttf"
+  },
+  "paths": {
+    "voice_dir": "voice",
+    "frames_dir": "frames",
+    "audio": "audio/mix.wav",
+    "out": "out.mp4"
+  }
+}
