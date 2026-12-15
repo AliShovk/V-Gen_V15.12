@@ -156,7 +156,7 @@ function addLine(saved) {
   const row = document.createElement('fieldset');
   row.dataset.lineId = saved?.id || 'line_'+crypto.randomUUID().replaceAll('-','');
   row.append(document.createElement('legend'));
-  input(row,'Текст','narration',saved?.text ?? '',{required:true,maxLength:130});
+  input(row,'Текст','narration',saved?.text ?? '',{required:true});
   const controls = document.createElement('div');
   controls.className = 'actions';
   for (const [label, action] of [
@@ -316,8 +316,11 @@ el('wizard').onsubmit = async event => {
   }
   try {
     if (step === 0) {
-      if (lines().some(l=>!l.text || l.text.length>130))
-        throw new Error('Нужно от 1 до 12 реплик, до 130 знаков каждая');
+      const invalid = lines().findIndex(line=>!line.text || Array.from(line.text).length>130);
+      if (invalid !== -1) {
+        el('lines').children[invalid].querySelector('input').focus();
+        throw new Error('Реплика '+(invalid+1)+': введите от 1 до 130 знаков.');
+      }
       scenes();
     } else if (step === 1) provider();
     else {
