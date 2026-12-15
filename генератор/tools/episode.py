@@ -73,6 +73,14 @@ def import_voice(source, directory, lines):
     dump(directory / "voice" / "lines.json", out)
 
 
+def asset_stamp(path):
+    try:
+        info = os.stat(path)
+    except FileNotFoundError:
+        return None
+    return os.path.realpath(path), info.st_size, info.st_mtime_ns
+
+
 def prepare_voice(episode, directory, cfg, source, env):
     lines_file = episode / "lines.txt"
     lines = [line.strip() for line in lines_file.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -88,6 +96,9 @@ def prepare_voice(episode, directory, cfg, source, env):
                                        for entry in imported]]
     else:
         signature = [lines, cfg["voice"], hashlib.sha256((ROOT / "tools/make_voice.py").read_bytes()).hexdigest()]
+        if cfg["voice"]["engine"] == "piper":
+            model = cfg["voice"]["piper_model"]
+            signature.extend((asset_stamp(model), asset_stamp(f"{model}.json")))
     signature = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()
     try:
         if json.loads(stamp.read_text(encoding="utf-8")) == signature:

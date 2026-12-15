@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools"), str(ROOT / "engine")]
 
-from episode import settings_for_run
+from episode import prepare_voice, settings_for_run
 from episode_history import append_plan, check_plan, read_history, similarity
 from make_voice import piper_line
 from preview_hook import R, _composite_overlay
@@ -114,6 +114,46 @@ class SettingsTests(unittest.TestCase):
             self.assertEqual(result["fonts"]["regular"], str(directory / "absolute.ttf"))
             self.assertEqual(result["voice"]["piper_bin"], str(directory / "bin/piper"))
             self.assertEqual(result["voice"]["piper_model"], str(directory / "assets/model.onnx"))
+
+
+class VoiceCacheTests(unittest.TestCase):
+    def test_piper_voice_cache_tracks_model_target_and_sidecar(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "lines.txt").write_text("test\n", encoding="utf-8")
+            model = directory / "voice.onnx"
+            models = [directory / name for name in ("first", "second")]
+            for target in models:
+                target.write_bytes(b"model")
+                os.utime(target, ns=(1000000000, 1000000000))
+            try:
+                model.symlink_to(models[0])
+            except OSError as exc:
+                if getattr(exc, "winerror", None) == 1314:
+                    self.skipTest("creating symlinks needs Windows privileges")
+                raise
+            sidecar = Path(f"{model}.json")
+            sidecar.write_text('{"version": 1}', encoding="utf-8")
+            os.utime(sidecar, ns=(1000000000, 1000000000))
+            cfg = {"voice": {"engine": "piper", "piper_model": str(model)}}
+
+            def synthesize(*args, **kwargs):
+                (directory / "voice/line.wav").touch()
+                (directory / "voice/lines.json").write_text(
+                    json.dumps([{"text": "test", "file": "voice/line.wav"}]), encoding="utf-8")
+
+            with patch("episode.run", side_effect=synthesize) as run:
+                prepare_voice(directory, directory, cfg, None, {})
+                prepare_voice(directory, directory, cfg, None, {})
+                self.assertEqual(run.call_count, 1)
+                model.unlink()
+                model.symlink_to(models[1])
+                prepare_voice(directory, directory, cfg, None, {})
+                self.assertEqual(run.call_count, 2)
+                sidecar.write_text('{"version": 2}', encoding="utf-8")
+                os.utime(sidecar, ns=(3000000000, 3000000000))
+                prepare_voice(directory, directory, cfg, None, {})
+                self.assertEqual(run.call_count, 3)
 
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
