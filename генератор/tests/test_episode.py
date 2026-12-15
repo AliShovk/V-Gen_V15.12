@@ -197,7 +197,9 @@ class EpisodeTests(unittest.TestCase):
         def synthesize(cmd, **kwargs):
             if cmd[0] in ("ffmpeg", "ffprobe"):
                 return run(cmd, **kwargs)
-            self.assertEqual(Path(cmd[cmd.index("-i") + 1]).read_text(encoding="utf-8").strip(), "Реплика")
+            self.assertNotIn("-i", cmd)
+            self.assertEqual(kwargs["input"], "Реплика\n".encode("utf-8"))
+            self.assertEqual(kwargs["env"]["PYTHONIOENCODING"], "utf-8")
             with wave.open(cmd[cmd.index("-f") + 1], "wb") as raw:
                 raw.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
                 raw.writeframes(b"\x00\x10" * 22050)

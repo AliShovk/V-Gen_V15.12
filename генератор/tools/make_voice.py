@@ -44,11 +44,9 @@ def piper_line(text, dst, rate="+0%"):
     model = S.get("voice.piper_model")
     with tempfile.TemporaryDirectory() as tmp:
         raw = os.path.join(tmp, "piper.wav")
-        phrase = os.path.join(tmp, "phrase.txt")
-        with open(phrase, "w", encoding="utf-8") as source:
-            source.write(text + "\n")
-        subprocess.run([piper, "-m", model, "-f", raw, "-i", phrase,
+        subprocess.run([piper, "-m", model, "-f", raw,
                         "--length-scale", str(100 / (100 + speech_rate(rate)))],
+                       input=(text + "\n").encode("utf-8"), env=dict(os.environ, PYTHONIOENCODING="utf-8"),
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return to_wav(raw, dst)
 
