@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from product.project import plan, slug, validate
+from product.templates import comparison
 from product.voices import azure
 
 
@@ -65,3 +66,14 @@ class AzureTests(unittest.TestCase):
             self.assertIn(b'ru-RU-DmitryNeural', request.data)
             self.assertIn("А &amp; Б &lt; 5".encode(), request.data)
             self.assertEqual(dest.read_bytes(), b"fake-mock-recording")
+
+
+class TemplateTests(unittest.TestCase):
+    def test_comparison_bars_scale_to_the_largest_fraction(self):
+        primitives = MagicMock()
+        primitives.ease_out.return_value = 1
+        comparison(primitives, None, "bars", 1, {
+            "left": "A", "right": "B", "left_value": 0.001, "right_value": 0.008,
+        })
+        heights = [1210 - draw.args[1][1] for draw in primitives.rrect.call_args_list]
+        self.assertEqual(heights, [78.75, 630])

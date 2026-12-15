@@ -42,15 +42,17 @@ def character(F, draw, scene, p, t):
 
 def comparison(F, draw, scene, p, params):
     values = [params["left_value"], params["right_value"]]
-    peak = max(*values, 1)
+    peak = max(values) or 1
     for index, side in enumerate(("left", "right")):
         x = 315 + index * 450
         color = F.CORAL if index == 0 else F.TEAL
         value = values[index]
         if scene == "bars":
-            height = max(8, 630 * value / peak * F.ease_out(p))
-            F.rrect(draw, (x - 145, 1210 - height, x + 145, 1210), 24, color, outline=None)
-            F.text_c(draw, (x, 1165 - height), f"{value:g}", 94, F.WHITE)
+            height = 630 * (value / peak) * F.ease_out(p)
+            if height >= 1:
+                F.rrect(draw, (x - 145, 1210 - height, x + 145, 1210),
+                        min(24, height / 2), color, outline=None)
+            F.text_c(draw, (x, 1165 - height), f"{value:g}", 60, F.WHITE)
         else:
             offset = 85 * (1 - F.ease_out(p))
             F.plate(draw, (x - 195, 640 + offset, x + 195, 1190 + offset),
