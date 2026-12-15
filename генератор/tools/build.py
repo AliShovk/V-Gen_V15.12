@@ -31,6 +31,17 @@ def run(cmd):
     subprocess.run(cmd, check=True)
 
 
+def _video_frames(path):
+    """Frame count of the built file (concat can drop one frame at the seam)."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
+                          "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", path],
+                         capture_output=True, text=True).stdout.strip()
+    try:
+        return int(out.split(",")[0])
+    except ValueError:
+        return 0
+
+
 def rm(path):
     try:
         os.remove(path)
@@ -120,11 +131,12 @@ def main():
          "[b][p]paletteuse=dither=bayer", gif])
 
     n_hook = int(round(hook_dur * fps))
-    n_tot = n + n_hook
+    n_tot = _video_frames(args.out) or (n + n_hook)
     if n_hook:
         picks = [int(n_hook * 0.55)] + [int(n_hook + (n - 1) * k / 7) for k in range(1, 8)]
     else:
         picks = [int((n_tot - 1) * k / 7) for k in range(8)]
+    picks = sorted({max(0, min(n_tot - 1, i)) for i in picks})
     sel = "+".join(f"eq(n\\,{i})" for i in picks)
     sheet = os.path.join(out_dir, "contact_sheet.jpg")
     run(["ffmpeg", "-y", "-v", "error", "-i", args.out, "-vf",
