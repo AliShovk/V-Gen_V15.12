@@ -104,11 +104,19 @@ def validate(raw):
 
 
 def plan(project):
-    character = project["template"] == "character"
+    template = project["template"]
+    character = template == "character"
+    scenes = []
+    for row in project["lines"]:
+        tag = f'{template}/{row["scene"]}'
+        if not character:
+            params = row["params"]
+            tag += f'/{params["left_value"]:g}/{params["right_value"]:g}'
+        scenes.append(tag)
     return {
         "hook": project["lines"][0]["text"],
         "hook_type": "реплика персонажа" if character else "сравнение",
-        "scenes": [f'{row["scene"]}: {row["params"]["heading"] or row["text"]}' for row in project["lines"]],
+        "scenes": scenes,
         "character": "ведущий" if character else "без персонажа",
         "location": "плоская сцена" if character else "инфографический экран",
         "visual_devices": sorted({TEMPLATES[project["template"]][row["scene"]] for row in project["lines"]}),

@@ -24,6 +24,16 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(plan(data)["visual_devices"], ["Столбцы"])
         self.assertEqual(validate(data), data)
 
+    def test_scene_tags_track_visual_structure_not_narration(self):
+        original = fixture()
+        paraphrase = fixture(lines=[{"text": "Вот как отличаются итоги", "scene": "bars",
+                                     "params": {"left_value": 20, "right_value": 60}}])
+        first, second = (plan(validate(data)) for data in (original, paraphrase))
+        self.assertNotEqual(first["hook"], second["hook"])
+        self.assertEqual(first["scenes"], second["scenes"])
+        paraphrase["lines"][0]["params"]["left_value"] = 45
+        self.assertNotEqual(first["scenes"], plan(validate(paraphrase))["scenes"])
+
     def test_project_rejects_unsafe_names_and_unsupported_data(self):
         for name in ("../escape", "con", "foo/bar"):
             with self.subTest(name=name), self.assertRaises(ValueError):
