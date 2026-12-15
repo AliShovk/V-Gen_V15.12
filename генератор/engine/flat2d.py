@@ -37,8 +37,8 @@ BLUE = tuple(S.rgb("blue") or (127, 200, 232))
 SAND = tuple(S.rgb("sand") or (232, 199, 143))
 GREEN = tuple(S.rgb("green") or (58, 122, 92))
 
-FONT_B = S.get("fonts.bold", "C:/Windows/Fonts/segoeuib.ttf")
-FONT_R = S.get("fonts.regular", "C:/Windows/Fonts/segoeui.ttf")
+FONT_B = S.get("fonts.bold")
+FONT_R = S.get("fonts.regular")
 _fonts = {}
 
 

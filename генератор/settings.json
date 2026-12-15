@@ -14,12 +14,13 @@
     "tail": 1.4
   },
   "voice": {
-    "engine": "edge",
+    "engine": "piper",
     "voice": "ru-RU-DmitryNeural",
-    "rate": "+30%",
+    "rate": "+0%",
+    "region": "",
     "proxy": "",
-    "piper_bin": "C:/Users/Ali PC/.local/bin/piper.exe",
-    "piper_model": "C:/Users/Ali PC/chalkboard/piper-models/ru_RU-dmitri-medium.onnx",
+    "piper_bin": "piper",
+    "piper_model": "",
     "retries": 8
   },
   "audio": {
@@ -129,10 +130,6 @@
       142,
       110
     ]
-  },
-  "fonts": {
-    "bold": "C:/Windows/Fonts/segoeuib.ttf",
-    "regular": "C:/Windows/Fonts/segoeui.ttf"
   },
   "paths": {
     "voice_dir": "voice",

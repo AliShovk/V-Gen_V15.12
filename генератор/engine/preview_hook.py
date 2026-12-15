@@ -40,8 +40,8 @@ W = int(S.get("video.width", 1080))
 H = int(S.get("video.height", 1920))
 FPS = int(S.get("video.fps", 30))
 R = 2                                  # supersample for every vector layer
-FONT_B = S.get("fonts.bold", "C:/Windows/Fonts/segoeuib.ttf")
-FONT_R = S.get("fonts.regular", "C:/Windows/Fonts/segoeui.ttf")
+FONT_B = S.get("fonts.bold")
+FONT_R = S.get("fonts.regular")
 
 INK = tuple(S.rgb("ink") or (45, 45, 45))
 CREAM = tuple(S.rgb("cream") or (245, 240, 230))
