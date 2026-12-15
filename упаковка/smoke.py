@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -16,6 +17,9 @@ def main():
     bin_dir = engine / "product/assets/bin"
     if bin_dir.is_dir():
         env["PATH"] = str(bin_dir) + os.pathsep + env["PATH"]
+    ffprobe = shutil.which("ffprobe", path=env["PATH"])
+    if not ffprobe:
+        raise FileNotFoundError("ffprobe: run setup before the smoke test")
 
     def episode(*args):
         return subprocess.check_output([sys.executable, engine / "tools/episode.py", *args],
@@ -37,7 +41,7 @@ def main():
     meta = json.loads((result / "voice/lines.json").read_text(encoding="utf-8"))
     assert meta[0]["text"] == plan["hook"] and meta[0]["dur"] > .3, meta
     info = json.loads(subprocess.check_output(
-        ["ffprobe", "-v", "error", "-show_streams", "-of", "json", result / "out.mp4"], env=env))
+        [ffprobe, "-v", "error", "-show_streams", "-of", "json", result / "out.mp4"], env=env))
     video, audio = info["streams"][:2]
     assert (video["codec_name"], video["width"], video["height"], video["r_frame_rate"]) == (
         "h264", 1080, 1920, "30/1"), video
