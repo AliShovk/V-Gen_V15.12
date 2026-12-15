@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -38,9 +39,11 @@ def to_wav(src, dst):
 def piper_line(text, dst):
     piper = S.get("voice.piper_bin")
     model = S.get("voice.piper_model")
-    subprocess.run([piper, "-m", model, "-f", dst], input=text.encode("utf-8"),
-                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return duration(dst)
+    with tempfile.TemporaryDirectory() as tmp:
+        raw = os.path.join(tmp, "piper.wav")
+        subprocess.run([piper, "-m", model, "-f", raw], input=text.encode("utf-8"),
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return to_wav(raw, dst)
 
 
 async def edge_line(text, dst, voice, rate, retries):

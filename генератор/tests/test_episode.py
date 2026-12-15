@@ -8,6 +8,7 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
+from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
@@ -15,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools"), str(ROOT / "engine")]
 
 from episode_history import append_plan, check_plan, read_history, similarity
+from make_voice import piper_line
 from preview_hook import R, _composite_overlay
 
 PLAN = {
@@ -62,6 +64,24 @@ class OverlayTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
 class EpisodeTests(unittest.TestCase):
+    def test_piper_normalizes_model_sample_rate(self):
+        run = subprocess.run
+
+        def synthesize(cmd, **kwargs):
+            if cmd[0] in ("ffmpeg", "ffprobe"):
+                return run(cmd, **kwargs)
+            self.assertEqual(kwargs["input"], "Реплика".encode())
+            with wave.open(cmd[cmd.index("-f") + 1], "wb") as raw:
+                raw.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
+                raw.writeframes(b"\x00\x10" * 22050)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = str(Path(tmp) / "line.wav")
+            with patch("make_voice.subprocess.run", side_effect=synthesize):
+                self.assertAlmostEqual(piper_line("Реплика", wav), 1.0)
+            with wave.open(wav, "rb") as pcm:
+                self.assertEqual((pcm.getnchannels(), pcm.getsampwidth(), pcm.getframerate()), (2, 2, 44100))
+
     def test_isolation_reuse_invalidation_and_early_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
