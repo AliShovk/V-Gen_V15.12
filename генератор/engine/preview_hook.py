@@ -25,7 +25,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 import wave
 
 import numpy as np
@@ -452,6 +451,22 @@ def _bg_view(base, zoom=1.0, focus=(0.5, 0.5), dx=0.0, dy=0.0):
     return im
 
 
+def _composite_overlay(frame, overlay):
+    box = overlay.getbbox()
+    if not box:
+        return
+    # Keep a Lanczos halo outside the composited rectangle for filter normalization.
+    x0, y0 = (max(0, coord // R - 3) for coord in box[:2])
+    x1, y1 = (min(limit, (coord + R - 1) // R + 3)
+              for coord, limit in zip(box[2:], frame.size))
+    left, top = max(0, x0 - 3), max(0, y0 - 3)
+    right, bottom = min(frame.width, x1 + 3), min(frame.height, y1 + 3)
+    src = (left * R, top * R, right * R, bottom * R)
+    layer = overlay.crop(src).resize((right - left, bottom - top), Image.LANCZOS)
+    layer = layer.crop((x0 - left, y0 - top, x1 - left, y1 - top))
+    frame.alpha_composite(layer, (x0, y0))
+
+
 def _title_layout(spec):
     lines = list(spec.get("title") or [])
     if not lines:
@@ -554,9 +569,8 @@ def compose_cover(base, spec):
         c = plate(cta, 38, TEAL_D, fg=WHITE, rot=-2, pad=(0.62, 0.30), radius=0.5)
         _place(over, c, W / 2, H - 430)
 
-    small = over.resize((W, H), Image.LANCZOS)
     out = bg.convert("RGBA")
-    out.alpha_composite(small)
+    _composite_overlay(out, over)
     return out.convert("RGB")
 
 
@@ -719,8 +733,7 @@ class _HookAssets:
                     _place(over, self.cta, W / 2, H - 430, scale=sc,
                            rot=-2 + 4 * (1 - _ease_out(u)), alpha=_clamp(u * 3))
 
-            small = over.resize((W, H), Image.LANCZOS)
-            frame.alpha_composite(small)
+            _composite_overlay(frame, over)
 
             # white flash on the slam
             if t < 0.26:
@@ -851,16 +864,29 @@ def _preset():
     return S.get("video.preset", "medium")
 
 
+def _write_hook_audio(assets, wav_path):
+    with wave.open(str(wav_path), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(_synth_hook_audio(assets))
+
+
+def write_hook_source(base, spec, raw_path, wav_path):
+    assets = _HookAssets(spec)
+    _write_hook_audio(assets, wav_path)
+    with open(raw_path, "wb") as output:
+        for buf in assets.render(base):
+            output.write(buf)
+    return assets.nframes()
+
+
 def render_hook(base, spec, out_mp4, fps=FPS):
     """Render the animated hook clip (video + synthesised SFX) to out_mp4."""
     assets = _HookAssets(spec)
     os.makedirs(os.path.dirname(os.path.abspath(out_mp4)) or ".", exist_ok=True)
     wav_path = os.path.splitext(os.path.abspath(out_mp4))[0] + "_sfx.wav"
-    with wave.open(wav_path, "wb") as w:
-        w.setnchannels(2)
-        w.setsampwidth(2)
-        w.setframerate(SR)
-        w.writeframes(_synth_hook_audio(assets))
+    _write_hook_audio(assets, wav_path)
 
     cmd = ["ffmpeg", "-y", "-v", "error",
            "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-",
@@ -928,28 +954,28 @@ def save_cover(img, out_dir=".", png_name="preview_cover.png", jpg_name="preview
 # ------------------------------------------------------------------ one-call API
 
 
-def generate(frames_dir, episode_dir=None, out_dir=".", video=None, fps=FPS, t=None,
-             want_cover=True, want_hook=True, hook_seconds=None, lines_path=None):
-    """Cover + hook from rendered frames (or from an existing video's frame).
-
-    Returns a dict: cover_png, cover_jpg, hook, spec, t, hook_seconds.
-    """
+def prepare_preview(frames_dir, episode_dir=None, video=None, fps=FPS, t=None,
+                    hook_seconds=None, lines_path=None):
     if lines_path is None:
         lines_path = os.path.join(S.get("paths.voice_dir", "voice"), "lines.json")
     spec = resolve_spec(episode_dir, lines_path, t=t, hook_seconds=hook_seconds)
-    res = {"cover_png": None, "cover_jpg": None, "hook": None, "spec": spec,
-           "hook_seconds": float(spec["hook_seconds"]) if want_hook else 0.0}
-
     if video:
         if spec.get("t") is None:
             d = _video_duration(video)
             spec["t"] = round(d * float(S.get("preview.video_t_frac", 0.42)), 2)
         base = frame_from_video(video, spec["t"])
-        res["t"] = float(spec["t"])
     else:
         base, t_used = find_base_frame(frames_dir, fps, spec.get("t"))
         spec["t"] = round(float(t_used), 3)
-        res["t"] = spec["t"]
+    return base, spec
+
+
+def generate(frames_dir, episode_dir=None, out_dir=".", video=None, fps=FPS, t=None,
+             want_cover=True, want_hook=True, hook_seconds=None, lines_path=None):
+    """Cover + hook from rendered frames (or from an existing video's frame)."""
+    base, spec = prepare_preview(frames_dir, episode_dir, video, fps, t, hook_seconds, lines_path)
+    res = {"cover_png": None, "cover_jpg": None, "hook": None, "spec": spec, "t": float(spec["t"]),
+           "hook_seconds": float(spec["hook_seconds"]) if want_hook else 0.0}
 
     os.makedirs(out_dir or ".", exist_ok=True)
     if want_cover:

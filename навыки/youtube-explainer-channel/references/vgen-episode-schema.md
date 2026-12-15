@@ -1,5 +1,7 @@
 # Vgen episode JSON — full schema
 
+External Vgen_041126/Skia only. For V-Gen_V15.12, follow [AGENTS.md](../../../AGENTS.md).
+
 Every key below is read by `vgen/pipeline.py` or one of the stages. A missing key stops the run at the stage that needs it, so fill the whole shape up front.
 
 ```jsonc

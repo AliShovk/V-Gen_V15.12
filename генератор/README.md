@@ -34,8 +34,8 @@
 ## Установка
 
 ```bash
-git clone https://github.com/AliShovk/VIDEO_MULT.git
-cd VIDEO_MULT
+gh repo clone AliShovk/V-Gen_V15.12
+cd V-Gen_V15.12/генератор
 python -m pip install -r requirements.txt
 ```
 
@@ -54,23 +54,11 @@ Edge TTS в РФ часто недоступен напрямую — укажи
 ## Быстрый старт (пример серии)
 
 ```bash
-# 1. озвучка (создаст voice/line_XX.wav + voice/lines.json)
-python tools/make_voice.py episodes/ant_scale_02/lines.txt
-
-# 2. музыка + SFX + сведение
-python episodes/ant_scale_02/audio.py
-
-# 3. предпросмотр кадров (без рендера целиком)
-python episodes/ant_scale_02/ep_ant.py --preview
-
-# 4. рендер кадров (~2–3 мин на 800 кадров при 3 воркерах)
-python episodes/ant_scale_02/ep_ant.py --render
-
-# 5. сборка mp4 + превью + GIF + контактный лист
-python tools/build.py
+python tools/episode.py build ant_scale_02 --preview
+python tools/episode.py build ant_scale_02
 ```
 
-Результат: `out.mp4` (хук + эпизод), `preview_cover.png/.jpg`, `hook.mp4`,
+Результат в `out/ant_scale_02/`: `out.mp4` (хук + эпизод), `preview_cover.png/.jpg`, `hook.mp4`,
 `preview_loop.gif`, `contact_sheet.jpg`.
 
 Обложка и хук настраиваются в `episodes/<slug>/preview.json`: заголовок, кикер,
@@ -79,12 +67,18 @@ python tools/build.py
 
 ## Как сделать свою серию
 
-1. Скопируйте `episodes/ant_scale_02` → `episodes/<новый_slug>`.
-2. В `lines.txt` напишите 6–8 коротких реплик (по 8–14 слов), первая — хук с цифрой или парадоксом.
-3. `python tools/make_voice.py episodes/<slug>/lines.txt` — тайминги появятся сами.
-4. В `ep_ant.py` поправьте сцены: `scene0…sceneN`, список `SCENE_FN`, `CAMS`, `CAPS`. Каждая сцена —
-   функция от времени, никакого состояния: кадр можно отрендерить отдельно.
-5. `--preview`, смотрите `preview/full_*.png`, правьте, затем `--render` и `tools/build.py`.
+1. `python tools/episode.py new <slug>` создаст каркас без содержимого прошлых выпусков.
+2. По свежему брифу и `out/history.jsonl` заполните `plan.json`; запустите
+   `python tools/episode.py check <slug>`. Правила — в [AGENTS.md](../AGENTS.md).
+3. Напишите короткие реплики в `lines.txt`, сцены в `ep_<slug>.py` и настройте `audio.py`.
+4. Посмотрите `build <slug> --preview`; затем запустите `build <slug>` без флага.
+
+`build` проверяет сходство до озвучки и пополняет историю только после сборки.
+Рабочие папки `voice/` и `frames/` изолированы по slug; совпавшие входы
+переиспользуются. Укажите `--settings <путь>` для настроек TTS и шрифтов.
+На Linux команда использует DejaVu Sans, если настроенные по умолчанию
+Windows-шрифты заменяемы системными. Для своей записи: `--voice-from <папка>`
+с `lines.json` и соответствующими WAV PCM 16 бит, 44100 Гц (моно или стерео).
 
 Подробнее — [`docs/HOWTO.md`](docs/HOWTO.md). Все настройки — [`docs/SETTINGS.md`](docs/SETTINGS.md).
 

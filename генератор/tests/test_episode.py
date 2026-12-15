@@ -1,0 +1,146 @@
+import json
+import math
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / "tools"), str(ROOT / "engine")]
+
+from episode_history import append_plan, check_plan, read_history, similarity
+from preview_hook import R, _composite_overlay
+
+PLAN = {
+    "hook": "Куда исчез свет?", "hook_type": "вопрос", "scenes": ["сравнение", "ответ"],
+    "character": "кошка", "location": "ночной город", "visual_devices": ["силуэт"], "music": "джаз",
+}
+OTHER = {
+    "hook": "Три секунды до старта.", "hook_type": "отсчёт", "scenes": ["старт", "поворот"],
+    "character": "робот", "location": "орбита", "visual_devices": ["панорама"], "music": "эмбиент",
+}
+
+
+class HistoryTests(unittest.TestCase):
+    def test_gate_and_idempotent_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            history = Path(tmp) / "history.jsonl"
+            append_plan(history, "first", PLAN)
+            append_plan(history, "first", PLAN)
+            self.assertEqual(len(history.read_text(encoding="utf-8").splitlines()), 1)
+            self.assertAlmostEqual(similarity(PLAN, PLAN), 1)
+            self.assertEqual(similarity(PLAN, OTHER), 0)
+            with self.assertRaisesRegex(ValueError, "first"):
+                check_plan(history, "new", PLAN)
+            check_plan(history, "new", PLAN, allow_similar=True)
+            check_plan(history, "first", PLAN)
+            check_plan(history, "second", OTHER)
+            append_plan(history, "first", OTHER)
+            self.assertEqual(read_history(history), [{"slug": "first", **OTHER}])
+
+
+class OverlayTests(unittest.TestCase):
+    def test_cropped_lanczos_matches_full_frame(self):
+        size = (83, 59)
+        for box in ((0, 7, 34, 50), (31, 31, 65, 67), (128, 105, 165, 117)):
+            with self.subTest(box=box):
+                overlay = Image.new("RGBA", (size[0] * R, size[1] * R))
+                draw = ImageDraw.Draw(overlay)
+                draw.ellipse(box, fill=(241, 89, 97, 141))
+                actual = Image.new("RGBA", size, (90, 220, 50, 255))
+                expected = actual.copy()
+                expected.alpha_composite(overlay.resize(size, Image.LANCZOS))
+                _composite_overlay(actual, overlay)
+                self.assertEqual(actual.tobytes(), expected.tobytes())
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
+class EpisodeTests(unittest.TestCase):
+    def test_isolation_reuse_invalidation_and_early_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            engine = directory / "engine"
+            shutil.copytree(ROOT, engine, ignore=shutil.ignore_patterns("out", "tests", "__pycache__"))
+            work = directory / "out"
+            config = directory / "test.json"
+            config.write_text(json.dumps({
+                "video": {"width": 160, "height": 280, "fps": 10, "workers": 1, "preset": "ultrafast"},
+                "timeline": {"min_duration": 1.2, "tail": 0.48},
+                "preview": {"kicker": None, "hook_seconds": 0.4, "ring": None},
+            }), encoding="utf-8")
+
+            def invocation(*args, check=True):
+                result = subprocess.run(
+                    [sys.executable, str(engine / "tools" / "episode.py"), "--work-root", str(work), *args],
+                    cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                )
+                if check:
+                    self.assertEqual(result.returncode, 0, result.stdout)
+                return result
+
+            def setup(slug, plan, tone, color):
+                invocation("new", slug)
+                ep = engine / "episodes" / slug
+                (ep / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+                (ep / "lines.txt").write_text(plan["hook"] + "\n", encoding="utf-8")
+                src = ep / f"ep_{slug}.py"
+                text = src.read_text(encoding="utf-8").replace("F.CREAM", color)
+                # At test resolution the full-size example caption would be outside the frame.
+                src.write_text(text.replace('    F.caption(d, t, *F.SCENES[i], F.T[i]["line"], y=1380)\n', ""),
+                               encoding="utf-8")
+                voice = directory / f"voice_{slug}"
+                voice.mkdir()
+                with wave.open(str(voice / "line_00.wav"), "wb") as wav:
+                    wav.setparams((1, 2, 44100, 0, "NONE", "not compressed"))
+                    pcm = [round(900 * math.sin(t * tone)) for t in range(13230)]
+                    wav.writeframes(struct.pack(f"<{len(pcm)}h", *pcm))
+                (voice / "lines.json").write_text(json.dumps([{"text": plan["hook"], "file": "line_00.wav"}]),
+                                                 encoding="utf-8")
+                return src, voice
+
+            scene, voice_a = setup("first", PLAN, 0.056, "F.CREAM")
+            _, voice_b = setup("second", OTHER, 0.072, "F.INK")
+
+            def build(slug, voice):
+                return invocation("build", slug, "--settings", str(config), "--voice-from", str(voice)).stdout
+
+            self.assertIn("frames 0/12, todo 12", build("first", voice_a))
+            self.assertIn("frames 0/12, todo 12", build("second", voice_b))
+            a, b = (work / slug / "frames" / "f0000.png" for slug in ("first", "second"))
+            original = a.read_bytes()
+            self.assertNotEqual(original, b.read_bytes())
+            stamp = a.stat().st_mtime_ns
+            self.assertIn("frames 12/12, todo 0", build("first", voice_a))
+            self.assertEqual(a.stat().st_mtime_ns, stamp)
+            self.assertEqual(len(read_history(work / "history.jsonl")), 2)
+            self.assertEqual(len((work / "history.jsonl").read_text(encoding="utf-8").splitlines()), 2)
+
+            movie = work / "first" / "out.mp4"
+            self.assertTrue(movie.is_file())
+            result = subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-of", "json", movie])
+            video, audio, poster = json.loads(result)["streams"]
+            self.assertEqual(video["codec_name"], "h264")
+            self.assertEqual(video["avg_frame_rate"], "10/1")
+            self.assertEqual(video["nb_frames"], "16")
+            self.assertEqual(video["duration"], audio["duration"])
+            self.assertEqual(poster["disposition"]["attached_pic"], 1)
+
+            scene.write_text(scene.read_text(encoding="utf-8").replace("F.CREAM", "F.CORAL"), encoding="utf-8")
+            self.assertIn("frames 0/12, todo 12", build("first", voice_a))
+            self.assertNotEqual(a.read_bytes(), original)
+
+            setup("duplicate", PLAN, 0.056, "F.CREAM")
+            blocked = invocation("build", "duplicate", "--settings", str(config), check=False)
+            self.assertNotEqual(blocked.returncode, 0)
+            self.assertIn("план слишком похож", blocked.stdout)
+            self.assertFalse((work / "duplicate").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

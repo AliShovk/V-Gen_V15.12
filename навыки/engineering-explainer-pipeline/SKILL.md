@@ -1,6 +1,6 @@
 ---
 name: engineering-explainer-pipeline
-description: "Build fact-checked engineering explainer shorts."
+description: "Build fact-checked engineering explainer shorts in external Vgen_041126 (not local V-Gen_V15.12)."
 version: 1.0.0
 metadata:
   hermes:
@@ -8,6 +8,9 @@ metadata:
 ---
 
 # Инженерный объясняющий выпуск (Vgen)
+
+**Внешний движок.** Команды ниже относятся только к Vgen_041126/Skia.
+Для этого репозитория используйте [AGENTS.md](../../AGENTS.md).
 
 Класс задачи: тема («как кран поднимает многотонное», «как щит роет тоннель»)
 → готовый вертикальный ролик 1080×1920, 45–70 с, с озвучкой, субтитрами и

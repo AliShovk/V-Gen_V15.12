@@ -470,12 +470,14 @@ _GRAIN = {}
 def grain(img_rgb, seed=0, amount=0.35):
     """Film grain so flat fills do not look like plastic."""
     import numpy as np
-    if seed not in _GRAIN:
+    key = (seed, img_rgb.size)
+    if key not in _GRAIN:
         rng = np.random.default_rng(100 + seed)
-        _GRAIN[seed] = rng.normal(0, 11, (H // 4, W // 4, 1)).astype(np.float32)
-    g = _GRAIN[seed]
-    small = Image.fromarray(np.repeat(np.clip(g + 128, 0, 255).astype(np.uint8), 3, axis=2))
-    big = small.resize(img_rgb.size, Image.NEAREST)
+        g = rng.normal(0, 11, (H // 4, W // 4)).astype(np.float32)
+        small = Image.fromarray(np.clip(g + 128, 0, 255).astype(np.uint8))
+        big = small.resize(img_rgb.size, Image.NEAREST)
+        _GRAIN[key] = np.asarray(big).astype(np.float32)[..., None] - 128.0
     a = np.asarray(img_rgb).astype(np.float32)
-    b = np.asarray(big).astype(np.float32) - 128.0
-    return Image.fromarray(np.clip(a + b * amount, 0, 255).astype(np.uint8))
+    a += _GRAIN[key] * amount
+    np.clip(a, 0, 255, out=a)
+    return Image.fromarray(a.astype(np.uint8))

@@ -100,6 +100,9 @@ Authoring pitfalls that each cost a re-render:
 
 ## 6c. Vgen pipeline — engineering episodes with a fact gate (45–60 s, 1080x1920)
 
+This section is for the external Vgen_041126/Skia repository only.
+For the local V-Gen_V15.12 engine follow [AGENTS.md](../../AGENTS.md).
+
 Repo `C:\Users\Ali PC\Vgen_041126`, run with the MoneyPrinterTurbo venv python:
 
 ```bash

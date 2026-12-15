@@ -12,6 +12,7 @@ for _p in (ROOT, os.path.join(ROOT, "engine")):
         sys.path.insert(0, _p)
 
 import settings as S  # noqa: E402
+from frame_cache import render_frames, save_frame  # noqa: E402
 import flat2d as F  # noqa: E402
 from flat2d import (INK, CREAM, CREAM_D, FLOOR, CORAL, MUSTARD, TEAL, TEAL_D, SKY, WHITE,
                     BLUE, SAND, GREEN, W, H, U, CW, CH, FPS, DUR, T, SCENES,
@@ -476,26 +477,12 @@ def frame_at(t):
     return compose(t)
 
 
-def _work(i):
-    return i, frame_at(i / FPS).tobytes()
+def _work(job):
+    return save_frame(job, frame_at, FPS)
 
 
 def render_all(workers=3):
-    frames_dir = S.get("paths.frames_dir", "frames")
-    os.makedirs(frames_dir, exist_ok=True)
-    n = int(round(DUR * FPS))
-    done = {int(f[1:5]) for f in os.listdir(frames_dir) if f.startswith("f")}
-    todo = [i for i in range(n) if i not in done]
-    print(f"frames {len(done)}/{n}, todo {len(todo)}, DUR={DUR:.2f}", flush=True)
-    if not todo:
-        return
-    from multiprocessing import Pool
-    with Pool(workers) as pool:
-        for k, (i, buf) in enumerate(pool.imap_unordered(_work, todo, chunksize=4)):
-            Image.frombytes("RGB", (W, H), buf).save(os.path.join(frames_dir, f"f{i:04d}.png"))
-            if k % 60 == 0:
-                print(f"{k}/{len(todo)}", flush=True)
-    print("frames done", flush=True)
+    render_frames(__file__, _work, DUR, FPS, workers)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,8 @@
 # Vgen: схема эпизода и стадии
 
+Эта справка только для внешнего Vgen_041126/Skia. Локальный V-Gen_V15.12
+запускается по [AGENTS.md](../../../AGENTS.md).
+
 ```bash
 python -m vgen.pipeline episodes/<slug>/project.json --out out
 python -m vgen.pipeline episodes/<slug>/project.json --factcheck-only

@@ -42,19 +42,20 @@ cd генератор
 pip install -r requirements.txt          # pillow, numpy, scipy, edge-tts
 # ffmpeg/ffprobe в PATH
 
-python tools/make_voice.py episodes/gravity_loss_03/lines.txt
-python episodes/gravity_loss_03/audio.py
-python episodes/gravity_loss_03/ep_gravity.py --render
-python tools/build.py
+python tools/episode.py build gravity_loss_03
 ```
 
-На выходе: `out.mp4` (хук + эпизод, −14 LUFS), `preview_cover.png/.jpg`, `hook.mp4`,
+В `out/gravity_loss_03/`: `out.mp4` (хук + эпизод, цель −14 LUFS), `preview_cover.png/.jpg`, `hook.mp4`,
 `preview_loop.gif`, `contact_sheet.jpg`.
+
+Для новой темы: `python tools/episode.py new <slug>` создаст пустой каркас.
+Начинайте со свежего брифа и краткой истории, а не с копии готового выпуска.
+Правила агента и проверка сходства — в [AGENTS.md](AGENTS.md).
 
 Только превью, без перерендера:
 
 ```bash
-python tools/make_preview.py --episode episodes/ant_scale_02 --video out.mp4 --apply
+python tools/make_preview.py --episode episodes/ant_scale_02 --video out/ant_scale_02/out.mp4 --no-hook
 ```
 
 ## Как устроен превью-хук
