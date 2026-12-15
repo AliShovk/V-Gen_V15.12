@@ -51,8 +51,9 @@ def similarity(a, b):
     match = lambda field: norm(a[field]) == norm(b[field])
     hook = max(overlap(set(norm(a["hook"]).split()), set(norm(b["hook"]).split())),
                0.65 if match("hook_type") else 0)
-    scenes = SequenceMatcher(None, list(map(norm, a["scenes"])), list(map(norm, b["scenes"])),
-                             autojunk=False).ratio()
+    first, second = (list(map(norm, plan["scenes"])) for plan in (a, b))
+    scenes = max(SequenceMatcher(None, first, second, autojunk=False).ratio(),
+                 SequenceMatcher(None, second, first, autojunk=False).ratio())
     devices = overlap(set(map(norm, a["visual_devices"])), set(map(norm, b["visual_devices"])))
     return (0.23 * hook + 0.34 * scenes + 0.08 * match("character") + 0.10 * match("location")
             + 0.20 * devices + 0.05 * match("music"))

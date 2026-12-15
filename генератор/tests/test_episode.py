@@ -30,6 +30,17 @@ OTHER = {
 
 
 class HistoryTests(unittest.TestCase):
+    def test_scene_similarity_blocks_in_either_build_order(self):
+        first = dict(PLAN, scenes=list("tide"))
+        second = dict(PLAN, scenes=list("diet"))
+        self.assertEqual(similarity(first, second), similarity(second, first))
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, (previous, candidate) in enumerate(((first, second), (second, first))):
+                history = Path(tmp) / f"history_{i}.jsonl"
+                append_plan(history, "previous", previous)
+                with self.assertRaisesRegex(ValueError, "план слишком похож"):
+                    check_plan(history, "next", candidate)
+
     def test_gate_and_idempotent_history(self):
         with tempfile.TemporaryDirectory() as tmp:
             history = Path(tmp) / "history.jsonl"
