@@ -51,7 +51,7 @@ def settings_for_run(path):
                 continue
             relative = path.parent / value
             if key != "piper_bin" or value != Path(value).name or relative.is_file():
-                cfg[section][key] = str(relative.resolve())
+                cfg[section][key] = str(relative)
     return cfg
 
 

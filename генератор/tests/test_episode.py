@@ -76,6 +76,30 @@ class OverlayTests(unittest.TestCase):
 
 
 class SettingsTests(unittest.TestCase):
+    def test_relative_piper_model_keeps_sidecar_next_to_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp).resolve()
+            config = directory / "settings.json"
+            model = directory / "snapshots" / "voice.onnx"
+            blob = directory / "blobs" / "hash"
+            model.parent.mkdir()
+            blob.parent.mkdir()
+            blob.touch()
+            try:
+                model.symlink_to(blob)
+            except OSError as exc:
+                if getattr(exc, "winerror", None) == 1314:
+                    self.skipTest("creating symlinks needs Windows privileges")
+                raise
+            model.with_suffix(".onnx.json").write_text("{}", encoding="utf-8")
+            config.write_text(json.dumps({
+                "voice": {"piper_model": "snapshots/voice.onnx"},
+            }), encoding="utf-8")
+
+            configured_model = Path(settings_for_run(config)["voice"]["piper_model"])
+            self.assertEqual(Path(f"{configured_model}.json").read_text(encoding="utf-8"), "{}")
+            self.assertEqual(configured_model, model)
+
     def test_relative_assets_use_original_settings_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp).resolve()
