@@ -33,8 +33,6 @@ def run(cmd):
 def encode(args, fps, n, picture, sound, n_hook, raw, wav, final, hook_mp4):
     normal = (f"loudnorm=I={S.get('audio.lufs', -14)}:TP={S.get('audio.true_peak', -1.5)}:"
               f"LRA={S.get('audio.lra', 9)}")
-    if S.get("audio.preserve_short_clips") and (n + n_hook) < 3 * fps:
-        normal = "anull"
     cmd = ["ffmpeg", "-y", "-v", "error", "-framerate", str(fps),
            "-i", os.path.join(args.frames, "f%04d.png"), "-i", args.audio]
     def audio_to_frames(count):

@@ -52,13 +52,12 @@ def checksum(path, size, mtime_ns):
     return digest.hexdigest()
 
 
-def piper(root):
-    bundled = Path(sys.executable).parent / "piper" / "piper.exe"
-    binary = os.environ.get("VGEN_PIPER_BIN") or (str(bundled) if bundled.is_file() else shutil.which("piper"))
-    binary = shutil.which(binary) if binary else None
+def piper():
+    sibling = Path(sys.executable).parent / ("piper.exe" if sys.platform == "win32" else "piper")
+    binary = shutil.which(os.environ.get("VGEN_PIPER_BIN") or (str(sibling) if sibling.is_file() else "piper"))
     if not binary:
         raise ValueError("Не найден Piper: установите piper-tts==1.9.1 или задайте VGEN_PIPER_BIN")
-    model_dir = ASSETS / "models" if (ASSETS / "models" / MODEL).is_file() else root / "models"
+    model_dir = ASSETS / "models"
     for name, expected in MODEL_HASHES.items():
         path = model_dir / name
         if not path.is_file():
@@ -69,7 +68,7 @@ def piper(root):
     return binary, model_dir / MODEL
 
 
-def doctor(root, provider=None):
+def doctor():
     bundled_path()
     checks = {"ffmpeg": "", "ffprobe": "", "fonts": ""}
     for name in ("ffmpeg", "ffprobe"):
@@ -87,13 +86,12 @@ def doctor(root, provider=None):
         fonts()
     except (OSError, ValueError) as exc:
         checks["fonts"] = str(exc)
-    if provider in (None, "piper"):
-        try:
-            binary, _ = piper(root)
-            subprocess.run([binary, "--version"], capture_output=True, check=True, timeout=15)
-            checks["piper"] = ""
-        except ValueError as exc:
-            checks["piper"] = str(exc)
-        except (OSError, subprocess.SubprocessError):
-            checks["piper"] = "Piper не запускается"
+    try:
+        binary, _ = piper()
+        subprocess.run([binary, "--version"], capture_output=True, check=True, timeout=15)
+        checks["piper"] = ""
+    except ValueError as exc:
+        checks["piper"] = str(exc)
+    except (OSError, subprocess.SubprocessError):
+        checks["piper"] = "Piper не запускается"
     return checks

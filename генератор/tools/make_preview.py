@@ -27,10 +27,12 @@ for _p in (ROOT, os.path.join(ROOT, "engine")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 import settings as S  # noqa: E402
+from product import resources  # noqa: E402
 import preview_hook as PH  # noqa: E402
 
 
 def main():
+    resources.bundled_path()
     ap = argparse.ArgumentParser()
     ap.add_argument("--episode", default=None, help="episodes/<slug> (with preview.json)")
     ap.add_argument("--frames", default=S.get("paths.frames_dir", "frames"),

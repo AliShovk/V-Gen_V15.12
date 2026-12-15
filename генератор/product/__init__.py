@@ -1,1 +1,1 @@
-"""Browser-based V-Gen product."""
+"""Runtime resources for the packaged V-Gen engine."""

@@ -2,7 +2,7 @@
 
 Пайплайн для коротких роликов **1080×1920 (Reels / Shorts / TikTok)**: сценарий → озвучка →
 покадровый рендер мультфильма → музыка и SFX → сборка mp4. Никаких видео-моделей, GPU и облачных
-сервисов: картинка рисуется кодом (Pillow), звук синтезируется (numpy/scipy), голос — Edge TTS.
+сервисов по умолчанию: картинка рисуется кодом (Pillow), звук синтезируется (NumPy/SciPy), голос — Piper.
 
 Два готовых примера (flat 2D, 26–27 с):
 
@@ -25,7 +25,7 @@
 | `episodes/<slug>/ep_ant.py` | Сцены серии: позы, камера, реквизит, UI-слой, таймлайн, рендер кадров |
 | `episodes/<slug>/audio.py` | Музыка (BPM из настроек), SFX, сведение с голосом по RMS |
 | `episodes/<slug>/lines.txt` | Текст реплик — единственный источник таймингов |
-| `tools/make_voice.py` | Озвучка: Edge TTS или Piper (офлайн), ретраи, `voice/lines.json` |
+| `tools/make_voice.py` | Озвучка Piper (офлайн) или Azure Speech, `voice/lines.json` |
 | `engine/preview_hook.py` | Превью-хук: обложка 1080×1920 + анимированный интро-хук (2.2 с) со своим SFX |
 | `tools/make_preview.py` | Собрать только превью (обложка + хук), в т.ч. для уже готового mp4 |
 | `tools/build.py` | Энкод, loudnorm, превью-хук, GIF-петля, контактный лист, ffprobe |
@@ -33,24 +33,9 @@
 
 ## Установка
 
-```bash
-gh repo clone AliShovk/V-Gen_V15.12
-cd V-Gen_V15.12/генератор
-python -m pip install -r requirements.txt
-```
-
-Нужны **ffmpeg/ffprobe** в PATH (Windows: `winget install Gyan.FFmpeg` или распакованный билд),
-шрифт с кириллицей (по умолчанию `segoeuib.ttf` / `segoeui.ttf` в Windows).
-
-По умолчанию используется Edge TTS с голосом `ru-RU-DmitryNeural`, без заданного прокси.
-Если прямое подключение недоступно, укажите в `settings.json` адрес своего прокси, например:
-
-```json
-"voice": { "proxy": "http://127.0.0.1:10809" }
-```
-
-Если Edge TTS недоступен — переключите движок на офлайн: `"engine": "piper"` и укажите пути к
-`piper.exe` и модели `ru_RU-*-medium.onnx`.
+Запустите `setup.sh` или `setup.ps1` из корня репозитория по
+[руководству агента](../РУКОВОДСТВО_АГЕНТА.md). Оно описывает и выбор
+Azure Speech или импорта записи вместо Piper.
 
 ## Быстрый старт (пример серии)
 
@@ -105,7 +90,7 @@ VIDEO_MULT/
 ├── engine/preview_hook.py      # обложка + анимированный превью-хук
 ├── episodes/ant_scale_02/      # серия «размером с муравья»
 ├── episodes/gravity_loss_03/   # серия про отключённую гравитацию
-├── tools/make_voice.py         # озвучка (Edge TTS / Piper)
+├── tools/make_voice.py         # озвучка (Piper / Azure Speech)
 ├── tools/make_preview.py       # только превью (обложка + хук)
 ├── tools/build.py              # энкод + loudnorm + хук + превью
 ├── settings.json               # все настройки

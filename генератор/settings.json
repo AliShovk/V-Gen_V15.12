@@ -14,9 +14,10 @@
     "tail": 1.4
   },
   "voice": {
-    "engine": "edge",
+    "engine": "piper",
     "voice": "ru-RU-DmitryNeural",
-    "rate": "+30%",
+    "rate": "+0%",
+    "region": "",
     "proxy": "",
     "piper_bin": "piper",
     "piper_model": "",
@@ -129,10 +130,6 @@
       142,
       110
     ]
-  },
-  "fonts": {
-    "bold": "C:/Windows/Fonts/segoeuib.ttf",
-    "regular": "C:/Windows/Fonts/segoeui.ttf"
   },
   "paths": {
     "voice_dir": "voice",

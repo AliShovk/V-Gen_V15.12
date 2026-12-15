@@ -76,16 +76,17 @@ class OverlayTests(unittest.TestCase):
 
 
 class SettingsTests(unittest.TestCase):
-    def test_edge_dmitry_is_default_without_proxy(self):
+    def test_piper_is_default_without_proxy(self):
         with tempfile.TemporaryDirectory() as tmp:
             config = Path(tmp) / "settings.json"
             for path in (ROOT / "settings.json", config):
                 with self.subTest(path=path):
                     voice = settings_for_run(path)["voice"]
                     self.assertEqual((voice["engine"], voice["voice"], voice["proxy"]),
-                                     ("edge", "ru-RU-DmitryNeural", ""))
+                                     ("piper", "ru-RU-DmitryNeural", ""))
 
-            config.write_text(json.dumps({"voice": {"proxy": "http://127.0.0.1:10809"}}), encoding="utf-8")
+            config.write_text(json.dumps({"voice": {"engine": "edge", "proxy": "http://127.0.0.1:10809"}}),
+                              encoding="utf-8")
             self.assertEqual(settings_for_run(config)["voice"]["proxy"], "http://127.0.0.1:10809")
 
     def test_relative_piper_model_keeps_sidecar_next_to_symlink(self):
@@ -196,7 +197,7 @@ class EpisodeTests(unittest.TestCase):
         def synthesize(cmd, **kwargs):
             if cmd[0] in ("ffmpeg", "ffprobe"):
                 return run(cmd, **kwargs)
-            self.assertEqual(kwargs["input"], "Реплика".encode())
+            self.assertEqual(Path(cmd[cmd.index("-i") + 1]).read_text(encoding="utf-8").strip(), "Реплика")
             with wave.open(cmd[cmd.index("-f") + 1], "wb") as raw:
                 raw.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
                 raw.writeframes(b"\x00\x10" * 22050)
@@ -207,6 +208,27 @@ class EpisodeTests(unittest.TestCase):
                 self.assertAlmostEqual(piper_line("Реплика", wav), 1.0)
             with wave.open(wav, "rb") as pcm:
                 self.assertEqual((pcm.getnchannels(), pcm.getsampwidth(), pcm.getframerate()), (2, 2, 44100))
+
+    def test_mp3_recording_import_and_stale_text_rejection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episode = root / "episode"
+            episode.mkdir()
+            source = root / "recordings"
+            source.mkdir()
+            lines = episode / "lines.txt"
+            lines.write_text("Реплика\n", encoding="utf-8")
+            (source / "lines.json").write_text(
+                json.dumps([{"text": "Реплика", "file": "spoken.mp3"}]), encoding="utf-8")
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                            "sine=frequency=440:sample_rate=22050", "-t", "0.35",
+                            str(source / "spoken.mp3")], check=True)
+            prepare_voice(episode, root, {}, source, {})
+            with wave.open(str(root / "voice/line_00.wav"), "rb") as pcm:
+                self.assertEqual((pcm.getnchannels(), pcm.getsampwidth(), pcm.getframerate()), (2, 2, 44100))
+            lines.write_text("Другой текст\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "не совпадают"):
+                prepare_voice(episode, root, {}, source, {})
 
     def test_isolation_reuse_invalidation_and_early_gate(self):
         with tempfile.TemporaryDirectory() as tmp:

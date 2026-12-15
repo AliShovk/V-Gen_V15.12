@@ -70,7 +70,7 @@ with wave.open(str(out), "wb") as wav:
 
 
 def scaffold(path):
-    path.mkdir()
+    path.mkdir(parents=True)
     files = {
         "lines.txt": "",
         "plan.json": json.dumps({"hook": "", "hook_type": "", "scenes": [], "character": "",
