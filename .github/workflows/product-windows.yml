@@ -29,7 +29,7 @@ jobs:
         run: |
           python -m PyInstaller --noconfirm --clean "упаковка/vgen.spec"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m PyInstaller --noconfirm --onedir --name piper --specpath build --collect-all piper_tts --copy-metadata piper-tts --collect-dynamic-libraries onnxruntime "упаковка/piper_app.py"
+          python -m PyInstaller --noconfirm --onedir --name piper --specpath build --collect-all piper_tts --copy-metadata piper-tts --collect-binaries onnxruntime "упаковка/piper_app.py"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Move-Item dist/piper dist/V-Gen/piper
           Copy-Item "генератор/product/USER_GUIDE.md" dist/V-Gen/README.md
