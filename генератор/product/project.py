@@ -75,9 +75,16 @@ def validate(raw):
     if not isinstance(rows, list) or not 1 <= len(rows) <= 12:
         raise ValueError("Нужно от 1 до 12 реплик")
     lines = []
+    line_ids = set()
     for i, line in enumerate(rows, 1):
         label = f"Реплика {i}"
-        fields(line, {"text", "scene", "params"}, label)
+        fields(line, {"id", "text", "scene", "params"}, label)
+        line_id = line.get("id", f"line_{i:02d}")
+        if not isinstance(line_id, str) or not re.fullmatch(r"line_(?:0[1-9]|1[0-2]|[0-9a-f]{32})", line_id):
+            raise ValueError(f"{label}: неверный ID")
+        if line_id in line_ids:
+            raise ValueError(f"{label}: повторяющийся ID")
+        line_ids.add(line_id)
         narration = text(line.get("text"), 130, label)
         scene = choice(line.get("scene"), TEMPLATES[template], f"{label}, сцена")
         raw_params = fields(line.get("params", {}), {"heading"} if template == "character" else
@@ -91,7 +98,7 @@ def validate(raw):
                 if type(value) not in (int, float) or not 0 <= value <= 9999 or not math.isfinite(value):
                     raise ValueError("Значение сравнения: число от 0 до 9999")
                 params[key] = value
-        lines.append({"text": narration, "scene": scene, "params": params})
+        lines.append({"id": line_id, "text": narration, "scene": scene, "params": params})
     return {"version": 1, "title": title, "template": template, "lines": lines,
             "voice": voice_settings, "music": music}
 

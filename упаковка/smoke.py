@@ -87,15 +87,20 @@ def exercise(address, data_dir, ffprobe):
                             {"text": "Сравним результаты.", "scene": "cards"}],
                   "voice": {"provider": "recording"}}
     other = "/api/projects/comparison"
-    api(other, comparison)
+    saved = json.loads(api(other, comparison))
+    first, second = saved["lines"]
     wav = mp4.parent / "voice/line_00.wav"
-    api(other + "/recordings/1/wav", wav.read_bytes())
+    api(other + f"/recordings/{first['id']}/wav", wav.read_bytes())
     mp3 = subprocess.check_output([str(ffmpeg), "-v", "error", "-i", str(wav), "-f", "mp3", "pipe:1"])
-    api(other + "/recordings/2/mp3", mp3)
+    api(other + f"/recordings/{second['id']}/mp3", mp3)
+    saved["lines"].reverse()
+    api(other, saved)
     job(other, "preview")
+    timeline = json.loads((data_dir / "projects/comparison/result/voice/lines.json").read_text(encoding="utf-8"))
+    assert [line["text"] for line in timeline] == [second["text"], first["text"]]
     chart = api(other + "/preview/scene_00.png")
     assert chart != rendered
-    print("Piper render, frame/voice reuse, history, WAV/MP3 import and comparison preview OK")
+    print("Piper render, frame/voice reuse, history, reordered WAV/MP3 import and comparison preview OK")
 
 
 def main():

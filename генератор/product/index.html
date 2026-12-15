@@ -134,23 +134,34 @@ function sceneData() {
     const params = {heading:v('heading')};
     if (sceneTemplate === 'comparison') Object.assign(params, {left:v('left'), right:v('right'),
       left_value:Number(v('left_value')), right_value:Number(v('right_value'))});
-    return {text:sceneLines[i], scene:v('scene'), params};
+    return {...sceneLines[i], scene:v('scene'), params};
+  });
+}
+function reconcileLines(texts, previous) {
+  const byText = new Map();
+  for (const row of previous) {
+    if (!byText.has(row.text)) byText.set(row.text, []);
+    byText.get(row.text).push(row);
+  }
+  return texts.map(text => byText.get(text)?.shift() || {
+    id:'line_'+crypto.randomUUID().replaceAll('-',''), text
   });
 }
 function scenes(initial) {
   const template = el('template').value;
-  if (!initial && template === sceneTemplate) initial = sceneData();
+  const rows = reconcileLines(lines(), initial || sceneData());
+  const keepParams = Boolean(initial) || template === sceneTemplate;
   el('scenes').replaceChildren();
   sceneTemplate = template;
-  sceneLines = lines();
-  sceneLines.forEach((line,i) => {
+  sceneLines = rows.map(({id,text}) => ({id,text}));
+  rows.forEach((line,i) => {
     const row = document.createElement('fieldset');
     const legend = document.createElement('legend');
-    legend.textContent = (i+1)+'. '+line;
+    legend.textContent = (i+1)+'. '+line.text;
     row.append(legend);
     const scene = document.createElement('select');
     for (const [key,label] of Object.entries(modes[template])) scene.add(new Option(label,key));
-    const stored = initial?.[i];
+    const stored = keepParams ? line : undefined;
     if (stored?.scene in modes[template]) scene.value = stored.scene;
     field(row, 'Вид сцены', scene, 'scene');
     const p = stored?.params || {};
@@ -169,10 +180,19 @@ function scenes(initial) {
 }
 function recordings() {
   const cont = el('recordings');
-  const rows = lines();
-  if (cont.children.length === rows.length) return;
-  cont.replaceChildren();
-  rows.forEach((line,i) => input(cont,(i+1)+'. '+line,'audio','',{type:'file',accept:'.wav,.mp3'}));
+  const existing = new Map([...cont.children].map(label => [label.dataset.lineId,label]));
+  const labels = sceneLines.map((line,i) => {
+    const name = (i+1)+'. '+line.text;
+    const label = existing.get(line.id);
+    if (label) {
+      label.firstChild.textContent = name;
+      return label;
+    }
+    input(cont,name,line.id,'',{type:'file',accept:'.wav,.mp3'});
+    cont.lastElementChild.dataset.lineId = line.id;
+    return cont.lastElementChild;
+  });
+  cont.replaceChildren(...labels);
 }
 function provider() {
   el('azure').hidden = el('provider').value !== 'azure';
@@ -196,12 +216,12 @@ async function save() {
   const uploads = [];
   if (voice.provider === 'recording') {
     const files = [...el('recordings').querySelectorAll('input')];
-    for (const [i,node] of files.entries()) {
+    for (const node of files) {
       const audio = node.files[0];
       if (!audio) continue;
       const suffix = audio.name.split('.').pop().toLowerCase();
       if (!['wav','mp3'].includes(suffix)) throw new Error('Выберите WAV или MP3');
-      uploads.push([url('recordings/'+(i+1)+'/'+suffix, projectId), audio]);
+      uploads.push([url('recordings/'+node.name+'/'+suffix, projectId), audio]);
     }
   }
   await api(url(null, projectId), {title:el('title').value, template:el('template').value,

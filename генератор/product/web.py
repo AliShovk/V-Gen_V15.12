@@ -151,16 +151,16 @@ class Handler(BaseHTTPRequestHandler):
                     folder.mkdir(exist_ok=True)
                     write(project_file, project)
                     return self.json(project)
-                upload = re.fullmatch(r"recordings/([1-9]|1[012])/(wav|mp3)", action)
+                upload = re.fullmatch(r"recordings/(line_[a-f0-9]+)/(wav|mp3)", action)
                 if upload:
-                    read(project_file)
-                    i, suffix = upload.groups()
+                    stem, suffix = upload.groups()
+                    if stem not in {line["id"] for line in read(project_file)["lines"]}:
+                        raise ValueError("Реплика не найдена")
                     audio = self.request_body(12 * 1024 * 1024)
                     if not audio:
                         raise ValueError("Файл записи пуст")
                     dest = folder / "recordings"
                     dest.mkdir(exist_ok=True)
-                    stem = f"{int(i):02d}"
                     temp = dest / f"{stem}.tmp"
                     temp.write_bytes(audio)
                     other = "mp3" if suffix == "wav" else "wav"

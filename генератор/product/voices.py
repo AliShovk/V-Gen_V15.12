@@ -46,13 +46,15 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def recordings(folder, count):
+def recordings(folder, lines):
     result = []
-    for i in range(count):
-        candidates = [folder / f"{i + 1:02d}.{suffix}" for suffix in ("wav", "mp3")]
-        files = [p for p in candidates if p.is_file()]
+    for i, line in enumerate(lines, 1):
+        line_id = line["id"]
+        files = [p for suffix in ("wav", "mp3") if (p := folder / f"{line_id}.{suffix}").is_file()]
+        if not files and len(line_id) == 7:
+            files = [p for suffix in ("wav", "mp3") if (p := folder / f"{line_id[5:]}.{suffix}").is_file()]
         if len(files) != 1:
-            raise ValueError(f"Загрузите WAV или MP3 для реплики {i + 1}")
+            raise ValueError(f"Загрузите WAV или MP3 для реплики {i}")
         result.append(files[0])
     return result
 
@@ -79,7 +81,7 @@ def prepare(root, project_dir, run_dir, data):
     target = run_dir / "voice"
     signature = [lines, settings, 1]
     if provider == "recording":
-        files = recordings(project_dir / "recordings", len(lines))
+        files = recordings(project_dir / "recordings", data["lines"])
         signature.append([hashlib.sha256(f.read_bytes()).hexdigest() for f in files])
     elif provider == "piper":
         binary, model = piper(root)
