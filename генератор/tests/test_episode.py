@@ -1,5 +1,6 @@
 import json
 import math
+import os
 import shutil
 import struct
 import subprocess
@@ -15,6 +16,7 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools"), str(ROOT / "engine")]
 
+from episode import settings_for_run
 from episode_history import append_plan, check_plan, read_history, similarity
 from make_voice import piper_line
 from preview_hook import R, _composite_overlay
@@ -71,6 +73,23 @@ class OverlayTests(unittest.TestCase):
                 expected.alpha_composite(overlay.resize(size, Image.LANCZOS))
                 _composite_overlay(actual, overlay)
                 self.assertEqual(actual.tobytes(), expected.tobytes())
+
+
+class SettingsTests(unittest.TestCase):
+    def test_relative_assets_use_original_settings_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp).resolve()
+            config = directory / "settings.json"
+            config.write_text(json.dumps({
+                "fonts": {"bold": "assets/bold.ttf", "regular": str(directory / "absolute.ttf")},
+                "voice": {"piper_bin": "bin/piper", "piper_model": "assets/model.onnx"},
+            }), encoding="utf-8")
+            with patch.dict(os.environ, {"VIDEO_MULT_SETTINGS": str(config)}):
+                result = settings_for_run(None)
+            self.assertEqual(result["fonts"]["bold"], str(directory / "assets/bold.ttf"))
+            self.assertEqual(result["fonts"]["regular"], str(directory / "absolute.ttf"))
+            self.assertEqual(result["voice"]["piper_bin"], str(directory / "bin/piper"))
+            self.assertEqual(result["voice"]["piper_model"], str(directory / "assets/model.onnx"))
 
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")

@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import sys
 import wave
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from episode_history import append_plan, check_plan, load_plan
 from episode_scaffold import scaffold
@@ -36,6 +36,7 @@ def dump(path, data):
 
 
 def settings_for_run(path):
+    path = Path(path or os.environ.get("VIDEO_MULT_SETTINGS") or ROOT / "settings.json").resolve()
     cfg = S.load(path)
     cfg["paths"] = dict(S.DEFAULTS["paths"])
     if sys.platform.startswith("linux"):
@@ -43,6 +44,14 @@ def settings_for_run(path):
             default = Path(f"/usr/share/fonts/truetype/dejavu/DejaVuSans{suffix}.ttf")
             if cfg["fonts"].get(key) == S.DEFAULTS["fonts"][key] and default.is_file():
                 cfg["fonts"][key] = str(default)
+    for section, keys in (("fonts", ("bold", "regular")), ("voice", ("piper_bin", "piper_model"))):
+        for key in keys:
+            value = cfg[section].get(key)
+            if not value or Path(value).is_absolute() or PureWindowsPath(value).is_absolute():
+                continue
+            relative = path.parent / value
+            if key != "piper_bin" or value != Path(value).name or relative.is_file():
+                cfg[section][key] = str(relative.resolve())
     return cfg
 
 
