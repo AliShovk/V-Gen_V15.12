@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .project import read, slug, validate, write
+from .voices import recording_files, recording_hash, text_hash
 
 PAGE = Path(__file__).with_name("index.html")
 PROJECT = re.compile(r"/api/projects/([^/]+)(?:/(.*))?")
@@ -132,6 +133,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(read(project_file))
             if action == "status":
                 return self.json(self.store.status(name))
+            if action == "recordings":
+                with self.store.lock:
+                    lines = read(project_file)["lines"]
+                    dest = folder / "recordings"
+                    return self.json({line_id: recording_hash(dest, line_id)
+                                      for line in lines if recording_files(dest, line_id := line["id"])})
             if action == "video":
                 return self.file(folder / "result/out.mp4", "video/mp4")
             if re.fullmatch(r"preview/scene_[0-9]{2}\.png", action):
@@ -154,7 +161,8 @@ class Handler(BaseHTTPRequestHandler):
                 upload = re.fullmatch(r"recordings/(line_[a-f0-9]+)/(wav|mp3)", action)
                 if upload:
                     stem, suffix = upload.groups()
-                    if stem not in {line["id"] for line in read(project_file)["lines"]}:
+                    line = next((line for line in read(project_file)["lines"] if line["id"] == stem), None)
+                    if line is None:
                         raise ValueError("Реплика не найдена")
                     audio = self.request_body(12 * 1024 * 1024)
                     if not audio:
@@ -164,8 +172,12 @@ class Handler(BaseHTTPRequestHandler):
                     temp = dest / f"{stem}.tmp"
                     temp.write_bytes(audio)
                     other = "mp3" if suffix == "wav" else "wav"
+                    sidecar = dest / f"{stem}.sha256"
+                    sidecar.unlink(missing_ok=True)
                     temp.replace(dest / f"{stem}.{suffix}")
                     (dest / f"{stem}.{other}").unlink(missing_ok=True)
+                    temp.write_text(text_hash(line["text"]), encoding="ascii")
+                    temp.replace(sidecar)
                     return self.json({"status": "saved"})
                 if action == "open":
                     path = folder / "result/out.mp4"

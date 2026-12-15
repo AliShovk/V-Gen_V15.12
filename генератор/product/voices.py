@@ -46,15 +46,31 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def text_hash(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def recording_files(folder, line_id):
+    files = [p for suffix in ("wav", "mp3") if (p := folder / f"{line_id}.{suffix}").is_file()]
+    if not files and len(line_id) == 7:
+        files = [p for suffix in ("wav", "mp3") if (p := folder / f"{line_id[5:]}.{suffix}").is_file()]
+    return files
+
+
+def recording_hash(folder, line_id):
+    sidecar = folder / f"{line_id}.sha256"
+    return sidecar.read_text(encoding="ascii").strip() if sidecar.is_file() else ""
+
+
 def recordings(folder, lines):
     result = []
     for i, line in enumerate(lines, 1):
         line_id = line["id"]
-        files = [p for suffix in ("wav", "mp3") if (p := folder / f"{line_id}.{suffix}").is_file()]
-        if not files and len(line_id) == 7:
-            files = [p for suffix in ("wav", "mp3") if (p := folder / f"{line_id[5:]}.{suffix}").is_file()]
+        files = recording_files(folder, line_id)
         if len(files) != 1:
             raise ValueError(f"Загрузите WAV или MP3 для реплики {i}")
+        if recording_hash(folder, line_id) != text_hash(line["text"]):
+            raise ValueError(f"Запись для реплики {i} устарела. Загрузите её заново")
         result.append(files[0])
     return result
 

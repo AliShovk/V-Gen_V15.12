@@ -93,6 +93,7 @@ const modes = {character: {present:'Рассказ',action:'Действие'}, 
 const sections = [...document.querySelectorAll('form section')];
 let step = 0, id = '', busy = false;
 let sceneTemplate = 'character', sceneLines = [];
+let savedRecordingHashes = {};
 const lines = () => [...el('lines').children].map(row => ({
   id:row.dataset.lineId, text:row.querySelector('input').value.trim()
 }));
@@ -203,19 +204,39 @@ function scenes(initial) {
     el('scenes').append(row);
   });
 }
+async function updateRecordingStatus(label, line) {
+  const status = label.lastElementChild;
+  const saved = savedRecordingHashes[line.id];
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(line.text));
+  if (label.dataset.text !== line.text) return;
+  const hash = Array.from(new Uint8Array(bytes), b=>b.toString(16).padStart(2,'0')).join('');
+  const selected = label.querySelector('input').files.length > 0;
+  status.textContent = selected ? 'Новая запись выбрана' :
+    saved === hash ? 'Запись сохранена' :
+    saved !== undefined || label.dataset.stale ? 'Запись устарела. Загрузите её заново.' : 'Запись не загружена';
+}
 function recordings() {
   const cont = el('recordings');
   const existing = new Map([...cont.children].map(label => [label.dataset.lineId,label]));
   const labels = sceneLines.map((line,i) => {
     const name = (i+1)+'. '+line.text;
-    const label = existing.get(line.id);
-    if (label) {
-      label.firstChild.textContent = name;
-      return label;
+    let label = existing.get(line.id);
+    if (!label) {
+      input(cont,name,line.id,'',{type:'file',accept:'.wav,.mp3'});
+      label = cont.lastElementChild;
+      label.dataset.lineId = line.id;
+      label.append(document.createElement('small'));
     }
-    input(cont,name,line.id,'',{type:'file',accept:'.wav,.mp3'});
-    cont.lastElementChild.dataset.lineId = line.id;
-    return cont.lastElementChild;
+    const file = label.querySelector('input');
+    if (file.files.length && label.dataset.text !== line.text) {
+      file.value = '';
+      label.dataset.stale = 'true';
+    }
+    label.firstChild.textContent = name;
+    label.dataset.text = line.text;
+    file.onchange = () => updateRecordingStatus(label,line);
+    updateRecordingStatus(label,line);
+    return label;
   });
   cont.replaceChildren(...labels);
 }
@@ -252,6 +273,7 @@ async function save() {
   await api(url(null, projectId), {title:el('title').value, template:el('template').value,
     lines:sceneData(), voice, music:el('music').value});
   for (const [path, audio] of uploads) await api(path, undefined, audio);
+  if (voice.provider === 'recording') savedRecordingHashes = await api(url('recordings', projectId));
   await list();
 }
 async function job(mode) {
@@ -315,7 +337,7 @@ el('preview').onclick = () => job('preview');
 el('render').onclick = () => job('render');
 el('open').onclick = () => api(url('open'),{}).catch(error=>message(error.message));
 el('new').onclick = () => {
-  id = ''; message(''); el('wizard').reset(); el('scenes').replaceChildren();
+  id = ''; savedRecordingHashes = {}; message(''); el('wizard').reset(); el('scenes').replaceChildren();
   el('recordings').replaceChildren(); el('previews').replaceChildren();
   el('lines').replaceChildren(); addLine();
   sceneLines = []; show(0);
@@ -326,6 +348,7 @@ el('load').onclick = async () => {
   try {
     const found = el('existing').value;
     const data = await api('/api/projects/'+found);
+    savedRecordingHashes = await api(url('recordings', found));
     id = found;
     el('title').value = data.title;
     el('lines').replaceChildren(); data.lines.forEach(addLine);

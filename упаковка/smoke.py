@@ -43,13 +43,16 @@ def exercise(address, data_dir, ffprobe):
         raise AssertionError("The API accepted a write without the session token")
     assert json.loads(api(path, project))["voice"]["provider"] == "piper"
 
-    def job(project_path, mode):
+    def job(project_path, mode, expected_error=None):
         api(project_path + "/" + mode, {})
         for _ in range(180):
             state = json.loads(api(project_path + "/status"))
             if state["status"] == "done":
+                assert expected_error is None
                 return state["log"]
             if state["status"] != "running":
+                if expected_error and state["status"] == "error" and any(expected_error in line for line in state["log"]):
+                    return state["log"]
                 raise AssertionError(state)
             time.sleep(1)
         raise TimeoutError(f"Timing out in {mode}: {state}")
@@ -100,7 +103,13 @@ def exercise(address, data_dir, ffprobe):
     assert [line["text"] for line in timeline] == [second["text"], first["text"]]
     chart = api(other + "/preview/scene_00.png")
     assert chart != rendered
+    saved["lines"][1]["text"] += " Исправлено."
+    api(other, saved)
+    job(other, "preview", expected_error="Запись для реплики 2 устарела")
+    api(other + f"/recordings/{first['id']}/wav", wav.read_bytes())
+    job(other, "preview")
     print("Piper render, frame/voice reuse, history, reordered WAV/MP3 import and comparison preview OK")
+    print("Edited caption rejects stale recording; uploading it again unblocks preview")
 
 
 def main():
