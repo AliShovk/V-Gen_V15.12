@@ -10,6 +10,7 @@ import sys
 import threading
 import webbrowser
 from collections import deque
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -19,6 +20,28 @@ from .voices import recording_files, recording_hash, text_hash
 
 PAGE = Path(__file__).with_name("index.html")
 PROJECT = re.compile(r"/api/projects/([^/]+)(?:/(.*))?")
+SIMILARITY_WARNING = " (предупреждение: проверьте сходство)"
+
+
+def open_video(path):
+    try:
+        if sys.platform == "win32":
+            os.startfile(path)
+            return True
+        if sys.platform.startswith("linux"):
+            handler = subprocess.run(["xdg-mime", "query", "default", "video/mp4"],
+                                     capture_output=True, timeout=5, check=True)
+            if not handler.stdout.strip():
+                return False
+        opener = subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            return opener.wait(timeout=5) == 0
+        except subprocess.TimeoutExpired:
+            threading.Thread(target=opener.wait, daemon=True).start()
+            return True
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 class Store:
@@ -37,6 +60,18 @@ class Store:
         if self.job and self.job["status"] == "running":
             raise ValueError("Дождитесь завершения текущей задачи")
 
+    def projects(self):
+        projects = []
+        for path in (self.root / "projects").glob("*/project.json"):
+            try:
+                name = slug(path.parent.name)
+                title = read(path)["title"]
+                updated = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
+            except (OSError, ValueError):
+                continue
+            projects.append({"id": name, "title": title, "updated_at": updated})
+        return sorted(projects, key=lambda item: (item["updated_at"], item["id"]), reverse=True)
+
     def start(self, name, mode, key):
         with self.lock:
             self.idle()
@@ -49,7 +84,7 @@ class Store:
             worker = subprocess.Popen([*self.command, "--data-dir", str(self.root), "worker", name, mode],
                                       env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                       text=True, encoding="utf-8", errors="replace")
-            job = {"project": name, "mode": mode, "status": "running", "log": deque(maxlen=30)}
+            job = {"project": name, "mode": mode, "status": "running", "log": deque(maxlen=30), "warning": ""}
             self.job = job
             threading.Thread(target=self.monitor, args=(worker, job), daemon=True).start()
 
@@ -57,7 +92,10 @@ class Store:
         with worker.stdout:
             for line in worker.stdout:
                 with self.lock:
-                    job["log"].append(line.rstrip()[:500])
+                    line = line.rstrip()
+                    job["log"].append(line[:500])
+                    if line.startswith("similarity: ") and line.endswith(SIMILARITY_WARNING):
+                        job["warning"] = "Проверьте сходство: " + line[len("similarity: "):-len(SIMILARITY_WARNING)]
         status = worker.wait()
         with self.lock:
             job["status"] = "error" if status else "done"
@@ -120,8 +158,7 @@ class Handler(BaseHTTPRequestHandler):
             html = PAGE.read_text(encoding="utf-8").replace("__VGEN_TOKEN__", self.store.token)
             return self.send(200, html.encode(), "text/html; charset=utf-8")
         if not change and route == "/api/projects":
-            names = sorted(p.parent.name for p in (self.store.root / "projects").glob("*/project.json"))
-            return self.json(names)
+            return self.json(self.store.projects())
         match = PROJECT.fullmatch(route)
         if not match:
             return self.json({"error": "Страница не найдена"}, 404)
@@ -151,6 +188,13 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Неверный формат ключа Azure")
                 self.store.start(name, action, key)
                 return self.json({"status": "running"}, 202)
+            if action == "open":
+                path = folder / "result/out.mp4"
+                if not path.is_file():
+                    raise FileNotFoundError(path)
+                if open_video(path):
+                    return self.json({"status": "opened"})
+                return self.json({"status": "unavailable", "path": str(path)})
             with self.store.lock:
                 self.store.idle()
                 if action is None:
@@ -179,15 +223,6 @@ class Handler(BaseHTTPRequestHandler):
                     temp.write_text(text_hash(line["text"]), encoding="ascii")
                     temp.replace(sidecar)
                     return self.json({"status": "saved"})
-                if action == "open":
-                    path = folder / "result/out.mp4"
-                    if not path.is_file():
-                        raise FileNotFoundError(path)
-                    if sys.platform == "win32":
-                        os.startfile(path)
-                    else:
-                        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
-                    return self.json({"status": "opened"})
         return self.json({"error": "Страница не найдена"}, 404)
 
     def dispatch(self, change):

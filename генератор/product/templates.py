@@ -72,7 +72,7 @@ def frame_at(t):
     p = F.clamp((t - start) / max(end - start, 0.1))
     line = data["lines"][i]
     params = line["params"]
-    is_character = data["template"] == "character"
+    is_character = line["template"] == "character"
     frame = Image.new("RGBA", (F.CW, F.CH), F.CREAM if is_character else (24, 34, 58))
     draw = ImageDraw.Draw(frame)
     wrapped(F, draw, params["heading"] or data["title"], 540, 310, 895, 62,

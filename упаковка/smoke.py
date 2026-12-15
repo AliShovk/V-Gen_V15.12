@@ -42,6 +42,9 @@ def exercise(address, data_dir, ffprobe):
     else:
         raise AssertionError("The API accepted a write without the session token")
     assert json.loads(api(path, project))["voice"]["provider"] == "piper"
+    saved_projects = json.loads(api("/api/projects"))
+    assert saved_projects[0]["id"] == "smoke" and saved_projects[0]["title"] == project["title"]
+    assert saved_projects[0]["updated_at"].endswith("+00:00")
 
     def job(project_path, mode, expected_error=None):
         api(project_path + "/" + mode, {})
@@ -87,7 +90,7 @@ def exercise(address, data_dir, ffprobe):
     comparison = {"title": "Два числа", "template": "comparison",
                   "lines": [{"text": "Два разных результата.", "scene": "bars",
                              "params": {"left_value": 20, "right_value": 80}},
-                            {"text": "Сравним результаты.", "scene": "cards"}],
+                            {"text": "Сравним результаты.", "template": "character", "scene": "present"}],
                   "voice": {"provider": "recording"}}
     other = "/api/projects/comparison"
     saved = json.loads(api(other, comparison))
@@ -99,10 +102,13 @@ def exercise(address, data_dir, ffprobe):
     saved["lines"].reverse()
     api(other, saved)
     job(other, "preview")
+    assert json.loads(api(other + "/status"))["warning"] == "Проверьте сходство: 56% — smoke"
     timeline = json.loads((data_dir / "projects/comparison/result/voice/lines.json").read_text(encoding="utf-8"))
     assert [line["text"] for line in timeline] == [second["text"], first["text"]]
-    chart = api(other + "/preview/scene_00.png")
-    assert chart != rendered
+    with Image.open(io.BytesIO(rendered)) as original, \
+         Image.open(io.BytesIO(api(other + "/preview/scene_00.png"))) as character, \
+         Image.open(io.BytesIO(api(other + "/preview/scene_01.png"))) as chart:
+        assert original.getpixel((0, 0)) == character.getpixel((0, 0)) != chart.getpixel((0, 0))
     saved["lines"][1]["text"] += " Исправлено."
     api(other, saved)
     job(other, "preview", expected_error="Запись для реплики 2 устарела")
@@ -110,6 +116,7 @@ def exercise(address, data_dir, ffprobe):
     job(other, "preview")
     print("Piper render, frame/voice reuse, history, reordered WAV/MP3 import and comparison preview OK")
     print("Edited caption rejects stale recording; uploading it again unblocks preview")
+    print("Mixed line templates, similarity warning and dated project listing OK")
 
 
 def main():

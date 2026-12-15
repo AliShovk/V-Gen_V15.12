@@ -2,6 +2,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from subprocess import CompletedProcess
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -9,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from product.project import plan, slug, validate
 from product.templates import comparison
 from product.voices import azure
+from product.web import open_video
 
 
 def fixture(**changes):
@@ -18,6 +20,19 @@ def fixture(**changes):
 
 
 class ProjectTests(unittest.TestCase):
+    def test_lines_can_override_the_default_template(self):
+        rows = [{"text": "Пример.", "scene": "present"},
+                {"text": "Два результата.", "template": "comparison", "scene": "bars",
+                 "params": {"left_value": 20, "right_value": 80}}]
+        data = validate(fixture(template="character", lines=rows))
+        self.assertEqual([row["template"] for row in data["lines"]], ["character", "comparison"])
+        self.assertEqual(plan(data)["scenes"], ["character/present", "comparison/bars/2-items"])
+        self.assertEqual(plan(data)["visual_devices"], ["Рассказ", "Столбцы"])
+        self.assertEqual(validate(data), data)
+        rows[1]["scene"] = "action"
+        with self.assertRaises(ValueError):
+            validate(fixture(template="character", lines=rows))
+
     def test_projects_default_to_piper_and_generate_history_summary(self):
         data = validate(fixture())
         self.assertEqual(data["voice"], {"provider": "piper", "rate": 0})
@@ -79,3 +94,23 @@ class TemplateTests(unittest.TestCase):
         })
         heights = [1210 - draw.args[1][1] for draw in primitives.rrect.call_args_list]
         self.assertEqual(heights, [78.75, 630])
+
+
+class OpenVideoTests(unittest.TestCase):
+    @patch("product.web.sys.platform", "linux")
+    @patch("product.web.subprocess.Popen")
+    @patch("product.web.subprocess.run")
+    def test_linux_does_not_open_a_blank_browser_without_a_video_handler(self, run, popen):
+        run.return_value = CompletedProcess([], 0, stdout=b"\n")
+        self.assertFalse(open_video(Path("out.mp4")))
+        popen.assert_not_called()
+
+    @patch("product.web.sys.platform", "linux")
+    @patch("product.web.subprocess.Popen")
+    @patch("product.web.subprocess.run")
+    def test_linux_detects_an_opener_failure(self, run, popen):
+        run.return_value = CompletedProcess([], 0, stdout=b"player.desktop\n")
+        popen.return_value.wait.return_value = 3
+        self.assertFalse(open_video(Path("out.mp4")))
+        popen.return_value.wait.return_value = 0
+        self.assertTrue(open_video(Path("out.mp4")))

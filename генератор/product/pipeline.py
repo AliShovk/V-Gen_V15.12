@@ -87,8 +87,7 @@ def run(root, project_id, mode):
 
     mix_audio(run_dir, data, F.T, F.DUR)
     render_frames(templates.__file__, templates.frame_worker, F.DUR, F.FPS, 3,
-                  inputs={"version": VERSION, "title": data["title"], "template": data["template"],
-                          "lines": data["lines"]})
+                  inputs={"version": VERSION, "title": data["title"], "lines": data["lines"]})
     sys.argv = ["build", "--episode", str(run_dir)]
     build.main()
     append_plan(history, project_id, summary)

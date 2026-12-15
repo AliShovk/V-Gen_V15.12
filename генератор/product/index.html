@@ -23,7 +23,14 @@
   .two {display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:0 12px}
   .actions {display:flex; gap:8px; flex-wrap:wrap}
   #previews {display:flex; gap:12px; flex-wrap:wrap; margin:12px 0}
-  #previews img {width:min(100%,180px); border-radius:8px; background:#e2e6ed}
+  #previews button {padding:0; border:0; background:none; width:min(100%,180px); cursor:zoom-in}
+  #previews img {display:block; width:100%; border-radius:8px; background:#e2e6ed}
+  #preview-dialog {max-width:calc(100vw - 36px); border:0; border-radius:12px; padding:12px}
+  #preview-dialog::backdrop {background:#192a3dbb}
+  #preview-dialog img {display:block; max-width:100%; max-height:calc(100dvh - 110px); margin:10px auto 0}
+  #preview-dialog form {justify-content:space-between; align-items:center}
+  #similarity-warning {color:#764500; font-weight:650}
+  #open-fallback code {overflow-wrap:anywhere}
   #message {color:#82241e; font-weight:650; min-height:1.4em}
   pre {white-space:pre-wrap; overflow-wrap:anywhere; max-height:210px; overflow:auto}
 </style>
@@ -41,15 +48,15 @@
 <form id="wizard">
   <section>
     <label>Название <input id="title" maxlength="48" required></label>
+    <label>Шаблон по умолчанию для новых реплик <select id="template">
+      <option value="character">Объяснение с персонажем</option>
+      <option value="comparison">Сравнение / инфографика</option>
+    </select></label>
     <div id="lines"></div>
     <button type="button" id="add-line" class="secondary">Добавить реплику</button>
     <small>До 12 реплик, не более 130 знаков каждая.</small>
   </section>
   <section hidden>
-    <label>Шаблон <select id="template">
-      <option value="character">Объяснение с персонажем</option>
-      <option value="comparison">Сравнение / инфографика</option>
-    </select></label>
     <div id="scenes"></div>
   </section>
   <section hidden>
@@ -78,6 +85,10 @@
       <a id="download" download="vgen.mp4" hidden>Скачать MP4</a>
     </div>
     <p id="status" role="status"></p>
+    <p id="similarity-warning" role="status" hidden></p>
+    <p id="open-fallback" role="status" hidden>Не удалось открыть MP4 через систему.
+      <a id="fallback-download" download="vgen.mp4">Скачать MP4</a> или открыть файл вручную: <code id="output-path"></code>.
+    </p>
     <div id="previews"></div>
     <details><summary>Журнал сборки</summary><pre id="log"></pre></details>
   </section>
@@ -86,13 +97,20 @@
     <button type="submit" id="next">Далее</button>
   </div>
 </form>
+<dialog id="preview-dialog" aria-label="Увеличенный кадр">
+  <form method="dialog" class="actions">
+    <a id="preview-full" target="_blank" rel="noopener">Полный размер</a>
+    <button>Закрыть</button>
+  </form>
+  <img id="preview-large" alt="">
+</dialog>
 <script>
 const el = id => document.getElementById(id);
 const token = document.querySelector('meta[name="vgen-token"]').content;
 const modes = {character: {present:'Рассказ',action:'Действие'}, comparison: {bars:'Столбцы',cards:'Карточки'}};
 const sections = [...document.querySelectorAll('form section')];
 let step = 0, id = '', busy = false;
-let sceneTemplate = 'character', sceneLines = [];
+let sceneLines = [];
 let savedRecordingHashes = {};
 const lines = () => [...el('lines').children].map(row => ({
   id:row.dataset.lineId, text:row.querySelector('input').value.trim()
@@ -133,10 +151,11 @@ function input(parent, title, name, value, options={}) {
 function sceneData() {
   return [...el('scenes').children].map((row,i) => {
     const v = name => row.querySelector('[name="'+name+'"]').value;
+    const template = v('line-template');
     const params = {heading:v('heading')};
-    if (sceneTemplate === 'comparison') Object.assign(params, {left:v('left'), right:v('right'),
+    if (template === 'comparison') Object.assign(params, {left:v('left'), right:v('right'),
       left_value:Number(v('left_value')), right_value:Number(v('right_value'))});
-    return {...sceneLines[i], scene:v('scene'), params};
+    return {...sceneLines[i], template, scene:v('scene'), params};
   });
 }
 function updateLineControls() {
@@ -174,33 +193,41 @@ function addLine(saved) {
   updateLineControls();
 }
 function scenes(initial) {
-  const template = el('template').value;
-  const previous = initial || (template === sceneTemplate ? sceneData() : []);
+  const previous = initial || sceneData();
   const byId = new Map(previous.map(row => [row.id,row]));
   const rows = lines().map(line => ({...byId.get(line.id), ...line}));
   el('scenes').replaceChildren();
-  sceneTemplate = template;
   sceneLines = rows.map(({id,text}) => ({id,text}));
   rows.forEach((line,i) => {
     const row = document.createElement('fieldset');
     const legend = document.createElement('legend');
     legend.textContent = (i+1)+'. '+line.text;
     row.append(legend);
-    const scene = document.createElement('select');
-    for (const [key,label] of Object.entries(modes[template])) scene.add(new Option(label,key));
-    if (line.scene in modes[template]) scene.value = line.scene;
-    field(row, 'Вид сцены', scene, 'scene');
-    const p = line.params || {};
-    input(row,'Заголовок сцены (необязательно)','heading',p.heading??'',{maxLength:48});
-    if (template === 'comparison') {
-      const grid = document.createElement('div');
-      grid.className = 'two'; row.append(grid);
-      for (const [side,label,num] of [['left','Первый',30],['right','Второй',70]]) {
-        input(grid,'Подпись: '+label,side,p[side]??label,{maxLength:16,required:true});
-        input(grid,'Значение: '+label,side+'_value',p[side+'_value']??num,
-              {type:'number',min:0,max:9999,step:'any',required:true});
+    const template = el('template').cloneNode(true);
+    template.removeAttribute('id');
+    template.value = line.template || el('template').value;
+    field(row, 'Шаблон реплики', template, 'line-template');
+    const controls = document.createElement('div');
+    row.append(controls);
+    function configure(sceneName, p) {
+      controls.replaceChildren();
+      const scene = document.createElement('select');
+      for (const [key,label] of Object.entries(modes[template.value])) scene.add(new Option(label,key));
+      if (sceneName in modes[template.value]) scene.value = sceneName;
+      field(controls, 'Вид сцены', scene, 'scene');
+      input(controls,'Заголовок сцены (необязательно)','heading',p.heading??'',{maxLength:48});
+      if (template.value === 'comparison') {
+        const grid = document.createElement('div');
+        grid.className = 'two'; controls.append(grid);
+        for (const [side,label,num] of [['left','Первый',30],['right','Второй',70]]) {
+          input(grid,'Подпись: '+label,side,p[side]??label,{maxLength:16,required:true});
+          input(grid,'Значение: '+label,side+'_value',p[side+'_value']??num,
+                {type:'number',min:0,max:9999,step:'any',required:true});
+        }
       }
     }
+    configure(line.scene,line.params || {});
+    template.onchange = () => configure('',{heading:controls.querySelector('[name="heading"]').value});
     el('scenes').append(row);
   });
 }
@@ -248,11 +275,13 @@ function provider() {
 }
 function setBusy(value) {
   busy = value;
-  for (const name of ['back','load','new','preview','render']) el(name).disabled = value;
+  for (const name of ['back','load','new','preview','render','open']) el(name).disabled = value;
 }
 async function list() {
-  const names = await api('/api/projects');
-  el('existing').replaceChildren(new Option('Сохранённые проекты',''), ...names.map(n=>new Option(n,n)));
+  const projects = await api('/api/projects');
+  const date = new Intl.DateTimeFormat('ru-RU', {dateStyle:'medium', timeStyle:'short'});
+  el('existing').replaceChildren(new Option('Сохранённые проекты',''), ...projects.map(project =>
+    new Option(project.title+' — '+date.format(new Date(project.updated_at)), project.id)));
 }
 async function save() {
   if (!id) id = 'project_'+crypto.randomUUID().replaceAll('-','').slice(0,10);
@@ -279,6 +308,8 @@ async function save() {
 async function job(mode) {
   message(''); setBusy(true);
   el('status').textContent = 'Подготовка…';
+  el('similarity-warning').hidden = true;
+  el('open-fallback').hidden = true;
   if (mode === 'preview') el('previews').replaceChildren();
   else {el('open').hidden = true; el('download').hidden = true;}
   try {
@@ -287,6 +318,8 @@ async function job(mode) {
       await new Promise(resolve=>setTimeout(resolve,700));
       const data = await api(url('status'));
       el('log').textContent = (data.log || []).join('\n');
+      el('similarity-warning').textContent = data.warning || '';
+      el('similarity-warning').hidden = !data.warning;
       if (data.status === 'running') {el('status').textContent = 'Обработка…'; continue;}
       if (data.status !== 'done') throw new Error(data.log?.at(-1) || 'Сборка не завершилась');
       break;
@@ -297,7 +330,15 @@ async function job(mode) {
         const img = new Image();
         img.alt = 'Кадр сцены '+(i+1);
         img.src = url('preview/scene_'+String(i).padStart(2,'0')+'.png')+'?'+Date.now();
-        el('previews').append(img);
+        const button = document.createElement('button');
+        button.type = 'button'; button.setAttribute('aria-label', 'Увеличить: '+img.alt);
+        button.append(img);
+        button.onclick = () => {
+          el('preview-large').src = img.src; el('preview-large').alt = img.alt;
+          el('preview-full').href = img.src;
+          el('preview-dialog').showModal();
+        };
+        el('previews').append(button);
       }
     } else {
       el('download').href = url('video');
@@ -328,17 +369,28 @@ el('wizard').onsubmit = async event => {
       try {await save();} finally {setBusy(false);}
       el('previews').replaceChildren(); el('status').textContent='';
       el('open').hidden = true; el('download').hidden = true;
+      el('similarity-warning').hidden = true; el('open-fallback').hidden = true;
     }
     show(step+1);
   } catch(error) {message(error.message);}
 };
 el('back').onclick = () => {message(''); show(step-1);};
 el('add-line').onclick = () => addLine();
-el('template').onchange = () => scenes();
 el('provider').onchange = provider;
 el('preview').onclick = () => job('preview');
 el('render').onclick = () => job('render');
-el('open').onclick = () => api(url('open'),{}).catch(error=>message(error.message));
+el('open').onclick = async () => {
+  message(''); setBusy(true); el('open-fallback').hidden = true;
+  try {
+    const result = await api(url('open'), {});
+    if (result.status === 'unavailable') {
+      el('fallback-download').href = url('video');
+      el('output-path').textContent = result.path;
+      el('open-fallback').hidden = false;
+    }
+  } catch(error) {message(error.message);}
+  finally {setBusy(false);}
+};
 el('new').onclick = () => {
   id = ''; savedRecordingHashes = {}; message(''); el('wizard').reset(); el('scenes').replaceChildren();
   el('recordings').replaceChildren(); el('previews').replaceChildren();

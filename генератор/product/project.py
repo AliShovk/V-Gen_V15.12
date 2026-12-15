@@ -78,7 +78,7 @@ def validate(raw):
     line_ids = set()
     for i, line in enumerate(rows, 1):
         label = f"Реплика {i}"
-        fields(line, {"id", "text", "scene", "params"}, label)
+        fields(line, {"id", "text", "template", "scene", "params"}, label)
         line_id = line.get("id", f"line_{i:02d}")
         if not isinstance(line_id, str) or not re.fullmatch(r"line_(?:0[1-9]|1[0-2]|[0-9a-f]{32})", line_id):
             raise ValueError(f"{label}: неверный ID")
@@ -86,11 +86,12 @@ def validate(raw):
             raise ValueError(f"{label}: повторяющийся ID")
         line_ids.add(line_id)
         narration = text(line.get("text"), 130, label)
-        scene = choice(line.get("scene"), TEMPLATES[template], f"{label}, сцена")
-        raw_params = fields(line.get("params", {}), {"heading"} if template == "character" else
+        line_template = choice(line.get("template", template), TEMPLATES, f"{label}, шаблон")
+        scene = choice(line.get("scene"), TEMPLATES[line_template], f"{label}, сцена")
+        raw_params = fields(line.get("params", {}), {"heading"} if line_template == "character" else
                             {"heading", "left", "right", "left_value", "right_value"}, f"{label}, параметры")
         params = {"heading": text(raw_params.get("heading", ""), 48, "Заголовок", optional=True)}
-        if template == "comparison":
+        if line_template == "comparison":
             for side, fallback in (("left", "Первый"), ("right", "Второй")):
                 params[side] = text(raw_params.get(side, fallback), 16, "Подпись сравнения")
                 key = f"{side}_value"
@@ -98,23 +99,24 @@ def validate(raw):
                 if type(value) not in (int, float) or not 0 <= value <= 9999 or not math.isfinite(value):
                     raise ValueError("Значение сравнения: число от 0 до 9999")
                 params[key] = value
-        lines.append({"id": line_id, "text": narration, "scene": scene, "params": params})
+        lines.append({"id": line_id, "text": narration, "template": line_template, "scene": scene, "params": params})
     return {"version": 1, "title": title, "template": template, "lines": lines,
             "voice": voice_settings, "music": music}
 
 
 def plan(project):
-    template = project["template"]
-    character = template == "character"
-    scenes = [f'{template}/{row["scene"]}' + ("" if character else "/2-items")
-              for row in project["lines"]]
+    rows = project["lines"]
+    templates = {row["template"] for row in rows}
+    scenes = [f'{row["template"]}/{row["scene"]}' + ("/2-items" if row["template"] == "comparison" else "")
+              for row in rows]
     return {
         "hook": project["lines"][0]["text"],
-        "hook_type": "реплика персонажа" if character else "сравнение",
+        "hook_type": "реплика персонажа" if rows[0]["template"] == "character" else "сравнение",
         "scenes": scenes,
-        "character": "ведущий" if character else "без персонажа",
-        "location": "плоская сцена" if character else "инфографический экран",
-        "visual_devices": sorted({TEMPLATES[project["template"]][row["scene"]] for row in project["lines"]}),
+        "character": "ведущий" if "character" in templates else "без персонажа",
+        "location": ("сцена и инфографика" if len(templates) > 1 else
+                     "плоская сцена" if "character" in templates else "инфографический экран"),
+        "visual_devices": sorted({TEMPLATES[row["template"]][row["scene"]] for row in rows}),
         "music": MUSIC[project["music"]],
     }
 
