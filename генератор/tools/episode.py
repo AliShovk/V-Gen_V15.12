@@ -95,7 +95,8 @@ def prepare_voice(episode, directory, cfg, source, env):
         signature = [lines, imported, [hashlib.sha256((source / Path(entry["file"]).name).read_bytes()).hexdigest()
                                        for entry in imported]]
     else:
-        signature = [lines, cfg["voice"], hashlib.sha256((ROOT / "tools/make_voice.py").read_bytes()).hexdigest()]
+        voice = {key: value for key, value in cfg["voice"].items() if key != "proxy"}
+        signature = [lines, voice, hashlib.sha256((ROOT / "tools/make_voice.py").read_bytes()).hexdigest()]
         if cfg["voice"]["engine"] == "piper":
             model = cfg["voice"]["piper_model"]
             signature.extend((asset_stamp(model), asset_stamp(f"{model}.json")))

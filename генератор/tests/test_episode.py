@@ -129,6 +129,26 @@ class SettingsTests(unittest.TestCase):
 
 
 class VoiceCacheTests(unittest.TestCase):
+    def test_edge_voice_cache_ignores_proxy_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "lines.txt").write_text("test\n", encoding="utf-8")
+            cfg = {"voice": {"engine": "edge", "voice": "ru-RU-DmitryNeural",
+                             "proxy": "http://127.0.0.1:10809"}}
+
+            def synthesize(*args, **kwargs):
+                (directory / "voice/line.wav").write_bytes(b"cached voice")
+                (directory / "voice/lines.json").write_text(
+                    json.dumps([{"text": "test", "file": "voice/line.wav"}]), encoding="utf-8")
+
+            with patch("episode.run", side_effect=synthesize):
+                prepare_voice(directory, directory, cfg, None, {})
+            cfg["voice"]["proxy"] = ""
+            with patch("episode.run", side_effect=RuntimeError("Edge TTS is unavailable")) as run:
+                prepare_voice(directory, directory, cfg, None, {})
+                run.assert_not_called()
+            self.assertEqual((directory / "voice/line.wav").read_bytes(), b"cached voice")
+
     def test_piper_voice_cache_tracks_model_target_and_sidecar(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
