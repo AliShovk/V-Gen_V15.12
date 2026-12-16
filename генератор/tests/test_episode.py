@@ -187,6 +187,26 @@ print(F.CORAL)
             self.assertTrue(rebuilt["ai_voice_checklist"]["synthetic_narration"])
             self.assertTrue(rebuilt["ai_voice_checklist"]["confirmed"])
 
+    def test_music_changes_reset_rights_without_discarding_notes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "meta.json"
+            previous = publish_card(PLAN, "Реплика", "recording")
+            previous["music_rights"].update(confirmed=True, note="Моя лицензия", audio_signature="original")
+            previous["ai_voice_checklist"]["confirmed"] = True
+            path.write_text(json.dumps(previous), encoding="utf-8")
+            for music, signature in ((PLAN["music"], "original"), ("другая музыка", "original"),
+                                     (PLAN["music"], "changed")):
+                with self.subTest(music=music, signature=signature):
+                    defaults = publish_card({**PLAN, "music": music}, "Реплика", "recording",
+                                            audio_signature=signature)
+                    updated = merge_publish_card(path, defaults)
+                    self.assertEqual(updated["music_rights"]["plan"], music)
+                    self.assertEqual(updated["music_rights"]["audio_signature"], signature)
+                    self.assertEqual(updated["music_rights"]["confirmed"],
+                                     music == PLAN["music"] and signature == "original")
+                    self.assertEqual(updated["music_rights"]["note"], "Моя лицензия")
+                    self.assertTrue(updated["ai_voice_checklist"]["confirmed"])
+
     def test_legacy_caption_coordinates_fit_both_safe_zones(self):
         width, height = 1080, 1920
         box_w = caption_width(width, 900)
@@ -543,19 +563,30 @@ class EpisodeTests(unittest.TestCase):
             self.assertIn("frames 0/12, todo 12", build("first", voice_a))
             self.assertNotEqual(a.read_bytes(), original)
 
+            audio_script = scene.with_name("audio.py")
+            audio_source = audio_script.read_text(encoding="utf-8")
+            music = "mix += 300 * (np.arange(len(mix)) % 90 < 45)[:, None]\n"
+            audio_script.write_text(audio_source.replace("out = Path", music + "out = Path"), encoding="utf-8")
+            build("first", voice_a)
+            updated = json.loads(card_path.read_text(encoding="utf-8"))
+            self.assertFalse(updated["music_rights"]["confirmed"])
+            self.assertTrue(updated["ai_voice_checklist"]["confirmed"])
+
             setup("duplicate", PLAN, 0.056, "F.CREAM")
             blocked = invocation("build", "duplicate", "--settings", str(config), check=False)
             self.assertNotEqual(blocked.returncode, 0)
             self.assertIn("план слишком похож", blocked.stdout)
             self.assertFalse((work / "duplicate").exists())
 
+            hook = movie.parent / "hook.mp4"
+            previous_hook = hook.read_bytes()
             invocation("build", "first", "--settings", str(config), "--voice-from", str(voice_a),
                        "--start-mode", "cold", "--profile", "short")
             result = subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-of", "json", movie])
             video, audio = json.loads(result)["streams"]
             self.assertEqual(video["nb_frames"], "5")
             self.assertEqual(video["duration"], audio["duration"])
-            self.assertFalse((movie.parent / "hook.mp4").exists())
+            self.assertEqual(hook.read_bytes(), previous_hook)
 
             old_stamp = movie.stat().st_mtime_ns
             history = work / "history.jsonl"

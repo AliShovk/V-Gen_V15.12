@@ -15,7 +15,6 @@ import os
 import subprocess
 import sys
 import tempfile
-from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for _p in (ROOT, os.path.join(ROOT, "engine")):
@@ -109,16 +108,13 @@ def main():
             except Exception as e:  # preview must never break the render
                 print(f"preview: skipped ({type(e).__name__}: {e})")
         encode(args, fps, n, picture, sound, n_hook, raw, wav, final, hook_mp4)
-        hook_path = Path(out_dir) / "hook.mp4"
         if n_hook:
-            os.replace(hook_mp4, hook_path)
+            os.replace(hook_mp4, os.path.join(out_dir, "hook.mp4"))
         if cover_jpg and pv.get("embed_cover", True) and PH.attach_cover(final, cover_jpg, poster):
             os.replace(poster, args.out)
             print(f"poster: embedded {os.path.basename(cover_jpg)} into {args.out}")
         else:
             os.replace(final, args.out)
-        if not n_hook and Path(args.out) != hook_path:
-            hook_path.unlink(missing_ok=True)
 
     # ---- chat previews
     gif = os.path.join(out_dir, "preview_loop.gif")
