@@ -37,21 +37,23 @@ class Cam:
 
 
 def shadow(d, x, y, w, a=46):
-    d.ellipse([P(x - w, y - w * 0.22), P(x + w, y + w * 0.22)],
-              fill=(INK[0], INK[1], INK[2], a))
+    F.shadow_blob(d, (x, y), w, w * .22, a)
 
 
 # ------------------------------------------------------------------ backgrounds
 def bg_room(d, t, dark=0.0):
-    d.rectangle([0, 0, SW, SH], fill=CREAM)
-    d.rectangle([0, 0, SW, int(980 * U)], fill=(250, 240, 224))
+    if F.REALISTIC:
+        F.backdrop(d, (0, 0, SC_W, GROUND), (239, 223, 196), (198, 162, 120))
+    else:
+        d.rectangle([0, 0, SW, SH], fill=CREAM)
+        d.rectangle([0, 0, SW, int(980 * U)], fill=(250, 240, 224))
     # window with a flat sky
     wx0, wy0, wx1, wy1 = 980, 380, 1340, 760
     F.rrect(d, (wx0, wy0, wx1, wy1), 18, SKY, INK, 8)
     d.line([P((wx0 + wx1) / 2, wy0 + 8), P((wx0 + wx1) / 2, wy1 - 8)], fill=INK, width=L(6))
     d.line([P(wx0 + 8, (wy0 + wy1) / 2), P(wx1 - 8, (wy0 + wy1) / 2)], fill=INK, width=L(6))
     # floor
-    d.rectangle([0, int(GROUND * U), SW, SH], fill=FLOOR)
+    F.backdrop(d, (0, GROUND, SC_W, SC_H), (190, 154, 111), (230, 190, 141), flat=FLOOR)
     d.line([P(0, GROUND), P(SC_W, GROUND)], INK, 7)
     # wall lamp glow (flat)
     F.circle(d, (300, 470), 90, (252, 226, 176), None, 0)
@@ -63,7 +65,7 @@ def bg_room(d, t, dark=0.0):
 
 
 def bg_space(d, t, stars=70, horizon=True):
-    d.rectangle([0, 0, SW, SH], fill=SPACE)
+    F.backdrop(d, (0, 0, SC_W, SC_H), SPACE, SPACE_D)
     for i in range(stars):
         sx = (i * 197 + 60) % SC_W
         sy = (i * 263 + 40) % SC_H
@@ -71,8 +73,7 @@ def bg_space(d, t, stars=70, horizon=True):
         F.circle(d, (sx, sy), (3 + (i % 3) * 2) * tw, STAR, None, 0)
     # earth limb
     if horizon:
-        d.ellipse([P(-500, GROUND - 300), P(SC_W + 500, GROUND + 1400)],
-                  fill=(38, 92, 108), outline=None, width=0)
+        F.ellipse(d, (SC_W / 2, GROUND + 550), SC_W / 2 + 500, 850, (38, 92, 108), None, 0)
         d.arc([P(-500, GROUND - 300), P(SC_W + 500, GROUND + 1400)], 200, 340,
               fill=(120, 220, 230), width=L(8))
 

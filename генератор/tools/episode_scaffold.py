@@ -17,6 +17,8 @@ from frame_cache import render_frames, save_frame
 def frame_at(t):
     frame = Image.new("RGBA", (F.CW, F.CH), F.CREAM)
     d = ImageDraw.Draw(frame)
+    if F.REALISTIC:
+        F.backdrop(d, (0, 0, F.W, F.H), F.CREAM, F.FLOOR)
     i = next((i for i, (a, b) in enumerate(F.SCENES) if a <= t < b), 0)
     a, b = F.SCENES[i]
     F.circle(d, (F.W * .48, F.H * .40), F.W * (.10 + .04 * F.ease_out((t - a) / (b - a))), F.CORAL)

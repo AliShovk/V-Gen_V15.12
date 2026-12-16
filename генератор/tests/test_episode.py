@@ -22,6 +22,7 @@ from episode import prepare_voice, settings_for_run
 from episode_audio import pcm, trim_edges, voice_margin
 from episode_delivery import merge_publish_card, publish_card
 from episode_history import append_plan, check_plan, load_plan, read_history, similarity, warn_composition, warn_phrase
+from engine import lighting
 from engine.safe_zones import SAFE, caption_center, caption_width
 from make_voice import piper_line
 from preview_hook import R, _composite_overlay
@@ -95,6 +96,22 @@ class HistoryTests(unittest.TestCase):
 
 
 class OverlayTests(unittest.TestCase):
+    def test_material_has_directional_light_and_respects_mask(self):
+        color = (118, 95, 71)
+        image = Image.new("RGBA", (130, 130), (0, 0, 0, 0))
+        pen = ImageDraw.Draw(image)
+        self.assertTrue(lighting.paint(pen, "ellipse", (8, 8, 119, 119), color))
+        self.assertGreater(sum(image.getpixel((43, 42))[:3]), sum(image.getpixel((86, 86))[:3]))
+        self.assertEqual(image.getpixel((8, 8)), (0, 0, 0, 0))
+        self.assertEqual(image.getpixel((43, 42))[3], 255)
+        self.assertFalse(lighting.paint(pen, "ellipse", (8, 8, 119, 119), (*color, 90)))
+
+    def test_contact_shadow_fades_and_keeps_transparent_edges(self):
+        image = Image.new("RGBA", (120, 80))
+        self.assertTrue(lighting.contact_shadow(ImageDraw.Draw(image), (10, 20, 109, 59), (28, 34, 38), 140))
+        self.assertGreater(image.getpixel((59, 39))[3], image.getpixel((30, 39))[3])
+        self.assertEqual(image.getpixel((10, 20)), (0, 0, 0, 0))
+
     def test_voice_source_changes_reset_disclosure_without_discarding_edits(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "meta.json"
@@ -418,6 +435,12 @@ class EpisodeTests(unittest.TestCase):
             self.assertTrue((preview.parent / "safe-zones/scene_00-reels.png").is_file())
             with Image.open(preview) as frame:
                 self.assertGreater(len(frame.getcolors(1 << 16)), 1)
+            opening = preview.parent / "opening.png"
+            realistic = opening.read_bytes()
+            self.assertEqual(json.loads((preview.parent.parent / "settings.json").read_text(
+                encoding="utf-8"))["video"]["quality"], "realistic")
+            invocation("build", "first", "--preview", "--voice-from", str(voice_a), "--quality", "flat")
+            self.assertNotEqual(opening.read_bytes(), realistic)
 
             def build(slug, voice):
                 return invocation("build", slug, "--settings", str(config), "--voice-from", str(voice)).stdout

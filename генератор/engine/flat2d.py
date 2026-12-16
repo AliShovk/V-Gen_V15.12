@@ -23,6 +23,10 @@ H = int(S.get("video.height", 1920))
 U = float(S.get("video.supersample", 1.5))   # supersample factor
 CW, CH = int(W * U), int(H * U)
 FPS = int(S.get("video.fps", 30))
+REALISTIC = S.get("video.quality", "realistic") == "realistic"
+
+if REALISTIC:
+    from engine import lighting
 
 INK = tuple(S.rgb("ink") or (28, 34, 38))
 CREAM = tuple(S.rgb("cream") or (247, 233, 212))
@@ -97,24 +101,39 @@ def line(d, pts, fill=INK, w=6, joint="curve"):
 
 
 def circle(d, xy, r, fill, outline=INK, w=6):
-    x, y = xy
-    d.ellipse([P(x - r, y - r), P(x + r, y + r)], fill=fill, outline=outline, width=L(w))
+    ellipse(d, xy, r, r, fill, outline, w)
 
 
 def ellipse(d, xy, rx, ry, fill, outline=INK, w=6):
     x, y = xy
-    d.ellipse([P(x - rx, y - ry), P(x + rx, y + ry)], fill=fill, outline=outline, width=L(w))
+    box = *P(x - rx, y - ry), *P(x + rx, y + ry)
+    if REALISTIC and lighting.paint(d, "ellipse", box, fill):
+        if outline:
+            d.ellipse(box, outline=outline, width=L(w))
+    else:
+        d.ellipse(box, fill=fill, outline=outline, width=L(w))
 
 
 def rrect(d, box, r, fill, outline=INK, w=6):
     x0, y0, x1, y1 = box
-    d.rounded_rectangle([P(x0, y0), P(x1, y1)], radius=L(r), fill=fill,
-                        outline=outline, width=L(w) if outline else 0)
+    box = *P(x0, y0), *P(x1, y1)
+    radius = L(r)
+    if REALISTIC and lighting.paint(d, "round", box, fill, radius):
+        if outline:
+            d.rounded_rectangle(box, radius=radius, outline=outline, width=L(w))
+    else:
+        d.rounded_rectangle(box, radius=radius, fill=fill, outline=outline, width=L(w) if outline else 0)
 
 
 def poly(d, pts, fill, outline=INK, w=6, close=True):
     pp = [P(*p) for p in pts]
-    d.polygon(pp, fill=fill)
+    if REALISTIC and len(pp) >= 3:
+        xs, ys = zip(*pp)
+        painted = lighting.paint(d, "polygon", (min(xs), min(ys), max(xs), max(ys)), fill, pp)
+    else:
+        painted = False
+    if not painted:
+        d.polygon(pp, fill=fill)
     if outline:
         d.line(pp + [pp[0]] if close else pp, fill=outline, width=L(w), joint="curve")
 
@@ -141,7 +160,20 @@ def capsule(d, p1, p2, w, fill, outline=INK, ow=6, w2=None, flat_shadow=False):
 
 def shadow_blob(d, xy, rx, ry, a=42):
     x, y = xy
+    if REALISTIC:
+        cast = (*P(x - rx * 1.35, y - ry * 1.5), *P(x + rx * 1.65, y + ry * 2))
+        contact = (*P(x - rx, y - ry), *P(x + rx, y + ry))
+        if lighting.contact_shadow(d, cast, INK, a) and lighting.contact_shadow(d, contact, INK, min(255, a * 2)):
+            return
     d.ellipse([P(x - rx, y - ry), P(x + rx, y + ry)], fill=(INK[0], INK[1], INK[2], a))
+
+
+def backdrop(d, box, top, bottom=None, *, flat=None):
+    """Paint a textured depth gradient in a logical-pixel box; flat uses one color."""
+    x0, y0, x1, y1 = box
+    bounds = *P(x0, y0), *P(x1, y1)
+    if not (REALISTIC and lighting.backdrop(d, bounds, top, bottom or top)):
+        d.rectangle(bounds, fill=flat if flat is not None else top)
 
 
 # ------------------------------------------------------------------ hero rig

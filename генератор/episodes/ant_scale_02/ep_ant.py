@@ -39,10 +39,14 @@ class Cam:
 
 # ------------------------------------------------------------------ background
 def bg_stage(d, t, kind="yard"):
-    d.rectangle([0, 0, SW, SH], fill=CREAM)
     sky_top = {"yard": (250, 240, 224), "water": (238, 240, 232), "cold": (208, 232, 242),
                "table": (250, 240, 224), "sand": (250, 234, 206)}[kind]
-    d.rectangle([0, 0, SW, int(980 * U)], fill=sky_top)
+    if F.REALISTIC:
+        horizon = (178, 207, 213) if kind == "cold" else (194, 166, 130)
+        F.backdrop(d, (0, 0, SC_W, GROUND), sky_top, horizon)
+    else:
+        d.rectangle([0, 0, SW, SH], fill=CREAM)
+        d.rectangle([0, 0, SW, int(980 * U)], fill=sky_top)
 
     if kind != "table":
         sx, sy = 1230, 330
@@ -57,7 +61,8 @@ def bg_stage(d, t, kind="yard"):
             F.ellipse(d, (cx, cy), 108 * s, 50 * s, cloud, INK, 5)
             F.ellipse(d, (cx + 76 * s, cy - 16), 62 * s, 40 * s, cloud, INK, 5)
 
-    d.rectangle([0, int(GROUND * U), SW, SH], fill=FLOOR if kind != "sand" else SAND)
+    ground = FLOOR if kind != "sand" else SAND
+    F.backdrop(d, (0, GROUND, SC_W, SC_H), F.shade(ground, .82), ground, flat=ground)
     d.line([P(0, GROUND), P(SC_W, GROUND)], INK, 7)
 
     if kind in ("yard", "water"):
@@ -83,8 +88,8 @@ def bg_stage(d, t, kind="yard"):
         F.ice_cube(d, 250, GROUND - 120, 230)
         F.ice_cube(d, 1310, GROUND - 80, 150)
     elif kind == "table":
-        d.rectangle([0, 0, SW, int(730 * U)], fill=(250, 240, 224))
-        d.rectangle([0, int(670 * U), SW, int(742 * U)], fill=(198, 152, 108))
+        F.backdrop(d, (0, 0, SC_W, 730), (250, 240, 224), (209, 185, 142))
+        F.backdrop(d, (0, 670, SC_W, 742), (198, 152, 108), (139, 92, 62))
         d.line([P(0, 670), P(SC_W, 670)], INK, 7)
         d.line([P(0, 742), P(SC_W, 742)], INK, 7)
         d.rectangle([int(120 * U), int(742 * U), int(190 * U), SH], fill=(168, 124, 86))
@@ -100,8 +105,7 @@ def bg_stage(d, t, kind="yard"):
 
 
 def shadow(d, x, y, w, a=46):
-    d.ellipse([P(x - w, y - w * 0.22), P(x + w, y + w * 0.22)],
-              fill=(INK[0], INK[1], INK[2], a))
+    F.shadow_blob(d, (x, y), w, w * .22, a)
 
 
 # ------------------------------------------------------------------ scene 0: hook + shrink

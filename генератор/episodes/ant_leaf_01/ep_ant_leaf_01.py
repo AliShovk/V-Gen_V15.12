@@ -51,8 +51,11 @@ class Cam:
 
 # ------------------------------------------------------------------ background
 def bg_forest(d, t):
-    d.rectangle([0, 0, SW, SH], fill=CREAM)
-    d.rectangle([0, 0, SW, int(980 * U)], fill=(250, 240, 224))
+    if F.REALISTIC:
+        F.backdrop(d, (0, 0, SC_W, GROUND), (250, 240, 224), (186, 149, 109))
+    else:
+        d.rectangle([0, 0, SW, SH], fill=CREAM)
+        d.rectangle([0, 0, SW, int(980 * U)], fill=(250, 240, 224))
     F.circle(d, (1230, 330), 112, (250, 214, 132), None, 0)
     for (cx, cy, s) in ((250, 305, 1.0), (520, 205, 0.7)):
         F.ellipse(d, (cx, cy), 108 * s, 50 * s, (255, 252, 244), INK, 5)
@@ -61,7 +64,7 @@ def bg_forest(d, t):
         tx = 30 + i * 185
         th = 300 + (i * 53) % 140
         F.poly(d, [(tx - 50, GROUND), (tx, GROUND - th), (tx + 50, GROUND)], (150, 128, 100), INK, 6)
-    d.rectangle([0, int(GROUND * U), SW, SH], fill=FLOOR)
+    F.backdrop(d, (0, GROUND, SC_W, SC_H), (178, 137, 91), FLOOR, flat=FLOOR)
     d.line([P(0, GROUND), P(SC_W, GROUND)], INK, 7)
     for i in range(14):
         gx = (i * 131 + 20) % SC_W

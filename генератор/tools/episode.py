@@ -21,6 +21,8 @@ from episode_delivery import merge_publish_card, opening_hashes, preview_zones, 
 from product import resources  # noqa: E402
 from product.voices import normalize  # noqa: E402
 
+QUALITIES = ("flat", "realistic")
+
 
 def episode_dir(slug):
     if not re.fullmatch(r"[a-z0-9]+(?:_[a-z0-9]+)*", slug):
@@ -166,6 +168,10 @@ def build_episode(args, episode, directory, history, plan, first_line):
         raise ValueError(f"{episode}: нужны ровно один ep_*.py и audio.py")
     directory.mkdir(parents=True, exist_ok=True)
     cfg = settings_for_run(args.settings)
+    quality = args.quality or cfg["video"].get("quality", "realistic")
+    if quality not in QUALITIES:
+        raise ValueError(f"video.quality: {' / '.join(QUALITIES)}")
+    cfg["video"]["quality"] = quality
     mode = args.start_mode or plan.get("start_mode", "preroll")
     profile = args.profile or plan.get("profile", "standard")
     cfg["preview"]["hook"] = mode == "preroll" and (args.start_mode is not None or cfg["preview"]["hook"])
@@ -230,6 +236,7 @@ def main():
             sub.add_argument("--preview", action="store_true")
             sub.add_argument("--start-mode", choices=START_MODES)
             sub.add_argument("--profile", choices=PROFILES)
+            sub.add_argument("--quality", choices=QUALITIES)
     args = cli.parse_args()
     try:
         if args.command == "doctor":
