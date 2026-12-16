@@ -140,7 +140,7 @@ def scene0(d, t):
 
 
 # ------------------------------------------------------------------ scene 1: strength
-def scene1(d, t):
+def scene1(d, t, hud):
     bg_stage(d, t, "yard")
     a, b = SCENES[1]
     p = clamp((t - a) / max(0.001, b - a))
@@ -189,8 +189,8 @@ def scene1(d, t):
             F.circle(d, (x - 96, GROUND - hh - 8), 8, BLUE, INK, 3)
         if lift > 0.6:
             aa = int(255 * clamp((lift - 0.6) / 0.3))
-            d.text(P(x + 10, crumb_cy - cs * 0.5 - 110), "×50", font=font(112), fill=(*CORAL, aa),
-                   anchor="mm", stroke_width=L(5), stroke_fill=(*WHITE, aa))
+            hud.text(P(x + 10, crumb_cy - cs * 0.5 - 110), "×50", font=font(112), fill=(*CORAL, aa),
+                     anchor="mm", stroke_width=L(5), stroke_fill=(*WHITE, aa))
     if p < 0.12:
         s = p / 0.12
         for i in range(5):
@@ -261,7 +261,7 @@ def scene2(d, t):
 
 
 # ------------------------------------------------------------------ scene 3: cold
-def scene3(d, t):
+def scene3(d, t, hud):
     bg_stage(d, t, "cold")
     a, b = SCENES[3]
     p = clamp((t - a) / max(0.001, b - a))
@@ -301,8 +301,8 @@ def scene3(d, t):
         ph = ((t - a) * 1.1 + i * 0.25) % 1.0
         ly = ay - 120 * ph
         aa = int(210 * (1 - ph))
-        d.line([P(ax, ly + 40), P(ax + 8, ly + 18), P(ax - 4, ly)], (*CORAL, aa), 7)
-        d.line([P(ax - 12, ly + 10), P(ax - 4, ly), P(ax + 6, ly + 10)], (*CORAL, aa), 7)
+        hud.line([P(ax, ly + 40), P(ax + 8, ly + 18), P(ax - 4, ly)], (*CORAL, aa), 7)
+        hud.line([P(ax - 12, ly + 10), P(ax - 4, ly), P(ax + 6, ly + 10)], (*CORAL, aa), 7)
     for i in range(6):
         cx = 110 + i * 210
         for ang in range(0, 360, 60):
@@ -377,7 +377,7 @@ def scene5(d, t):
 
 
 # ------------------------------------------------------------------ scene 6: question + CTA
-def scene6(d, t):
+def scene6(d, t, hud):
     bg_stage(d, t, "yard")
     a, b = SCENES[6]
     p = clamp((t - a) / max(0.001, b - a))
@@ -392,10 +392,11 @@ def scene6(d, t):
         u = back_out((p - 0.10) / 0.30)
         qs = 170 * u
         qx, qy = 265, GROUND - 640
-        d.arc([P(qx - qs * 0.5, qy - qs * 0.55), P(qx + qs * 0.5, qy + qs * 0.25)],
-              195, 15, fill=CORAL, width=L(30))
-        d.line([P(qx, qy + qs * 0.2), P(qx, qy + qs * 0.42)], CORAL, 30)
-        F.circle(d, (qx, qy + qs * 0.62), 18, CORAL, None, 0)
+        hud.arc([P(qx - qs * 0.5, qy - qs * 0.55), P(qx + qs * 0.5, qy + qs * 0.25)],
+                195, 15, fill=CORAL, width=L(30))
+        hud.line([P(qx, qy + qs * 0.2), P(qx, qy + qs * 0.42)], CORAL, 30)
+        cy = qy + qs * 0.62
+        hud.ellipse([P(qx - 18, cy - 18), P(qx + 18, cy + 18)], fill=CORAL)
     for i in range(16):
         ph = ((t - a) * 0.75 + i * 0.29) % 1.0
         cx = 70 + (i * 157) % 1360
@@ -479,7 +480,13 @@ def compose(t):
     for i, (a, b) in enumerate(SCENES):
         if a <= t < b:
             idx = i
-    SCENE_FN[idx](d, t)
+    hud = None
+    if idx in (1, 3, 6):
+        if F.REALISTIC:
+            hud = Image.new("RGBA", scene.size)
+        SCENE_FN[idx](d, t, ImageDraw.Draw(hud) if hud is not None else d)
+    else:
+        SCENE_FN[idx](d, t)
 
     a, b = SCENES[idx]
     p = clamp((t - a) / max(0.001, b - a))
@@ -487,8 +494,8 @@ def compose(t):
     cam = Cam(base.cx + 10 * math.sin(2 * math.pi * t / 9.0), base.cy - 18 * p,
               base.z * (1 + 0.035 * p))
     x0, y0, vw, vh = cam.view()
-    crop = scene.crop((int(x0 * U), int(y0 * U), int((x0 + vw) * U), int((y0 + vh) * U)))
-    frame = F.grade(crop.resize((CW, CH), Image.LANCZOS)).convert("RGBA")
+    view = (int(x0 * U), int(y0 * U), int((x0 + vw) * U), int((y0 + vh) * U))
+    frame = F.scene_frame(scene, view, hud)
     frame.alpha_composite(ui_layer(t))
     return frame.convert("RGB").resize((W, H), Image.LANCZOS)
 

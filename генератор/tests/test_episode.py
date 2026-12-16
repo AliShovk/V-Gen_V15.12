@@ -96,6 +96,42 @@ class HistoryTests(unittest.TestCase):
 
 
 class OverlayTests(unittest.TestCase):
+    def test_gravity_speed_badge_is_not_graded_with_scene(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            voice = directory / "voice"
+            voice.mkdir()
+            lines = [{"text": "Реплика", "dur": 3, "file": "voice/line.wav"}] * 7
+            (voice / "lines.json").write_text(json.dumps(lines), encoding="utf-8")
+            settings = directory / "settings.json"
+            settings.write_text('{"video": {"quality": "realistic"}}', encoding="utf-8")
+            script = """
+import runpy
+import sys
+from PIL import Image, ImageFont
+
+episode = runpy.run_path(sys.argv[1])
+F = episode["F"]
+F.font = lambda *args: ImageFont.load_default(24)
+episode["speed_badge"].__globals__["font"] = F.font
+t = episode["SCENES"][1][0] + 1.25
+episode["frame_at"](t).save("normal.png")
+F.grade = lambda scene: Image.new("RGB", scene.size)
+episode["frame_at"](t).save("black-scene.png")
+print(F.CORAL)
+"""
+            result = subprocess.run([sys.executable, "-c", script,
+                                     ROOT / "episodes/gravity_loss_03/ep_gravity.py"],
+                                    cwd=directory, env=dict(os.environ, VIDEO_MULT_SETTINGS=str(settings)),
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            coral = tuple(map(int, result.stdout.strip().strip("()").split(",")))
+            for label in ("normal", "black-scene"):
+                with self.subTest(grade=label), Image.open(directory / f"{label}.png") as frame:
+                    badge = frame.crop((0, 0, 380, 190))
+                    colors = {color: count for count, color in badge.getcolors(badge.width * badge.height)}
+                    self.assertGreater(colors.get(coral, 0), 100)
+
     def test_material_has_directional_light_and_respects_mask(self):
         color = (118, 95, 71)
         image = Image.new("RGBA", (130, 130), (0, 0, 0, 0))

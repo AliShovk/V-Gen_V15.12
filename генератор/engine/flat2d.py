@@ -200,6 +200,25 @@ def grade(scene):
     return lighting.grade(scene) if REALISTIC else scene
 
 
+def scene_frame(scene, view, hud=None):
+    """Grade the world, then composite ungraded graphics through the same camera."""
+    frame = grade(scene.crop(view).resize((CW, CH), Image.LANCZOS)).convert("RGBA")
+    bounds = hud.getbbox() if hud is not None else None
+    if bounds is not None:
+        x0, y0, x1, y1 = view
+        sx, sy = (x1 - x0) / CW, (y1 - y0) / CH
+        bx0, by0, bx1, by1 = bounds
+        left = max(0, math.floor((bx0 - x0) / sx) - 3)
+        top = max(0, math.floor((by0 - y0) / sy) - 3)
+        right = min(CW, math.ceil((bx1 - x0) / sx) + 3)
+        bottom = min(CH, math.ceil((by1 - y0) / sy) + 3)
+        if left < right and top < bottom:
+            box = (x0 + left * sx, y0 + top * sy, min(x1, x0 + right * sx), min(y1, y0 + bottom * sy))
+            panel = hud.resize((right - left, bottom - top), Image.LANCZOS, box=box)
+            frame.alpha_composite(panel, (left, top))
+    return frame
+
+
 # ------------------------------------------------------------------ hero rig
 def rot(p, ang, origin=(0, 0)):
     a = math.radians(ang)

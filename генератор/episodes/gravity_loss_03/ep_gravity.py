@@ -111,12 +111,12 @@ def pencil(d, x, y, s=1.0):
     F.poly(d, [(x - 8 * s, y + 40 * s), (x + 8 * s, y + 40 * s), (x, y + 66 * s)], (60, 44, 40), INK, 5)
 
 
-def toggle(d, x, y, on=True, s=1.0):
+def toggle(d, hud, x, y, on=True, s=1.0):
     F.rrect(d, (x - 90 * s, y - 46 * s, x + 90 * s, y + 46 * s), 40 * s, (228, 226, 220), INK, 7, finish="metal")
     cx = x + (40 if on else -40) * s
     F.circle(d, (cx, y), 34 * s, TEAL if on else CORAL, INK, 7, finish="gloss")
-    d.text(P(x, y + 74 * s), "ГРАВИТАЦИЯ", font=font(30), fill=INK, anchor="mm")
-    d.text(P(x, y + 108 * s), "ВКЛ" if on else "ВЫКЛ", font=font(34), fill=(TEAL_D if on else CORAL), anchor="mm")
+    hud.text(P(x, y + 74 * s), "ГРАВИТАЦИЯ", font=font(30), fill=INK, anchor="mm")
+    hud.text(P(x, y + 108 * s), "ВКЛ" if on else "ВЫКЛ", font=font(34), fill=(TEAL_D if on else CORAL), anchor="mm")
 
 
 def speed_badge(d, x, y, v, s=1.0):
@@ -135,7 +135,7 @@ def crack(d, t, grow=1.0):
 
 
 # ------------------------------------------------------------------ scenes
-def scene0(d, t):
+def scene0(d, t, hud):
     """Hook: the switch flips, the room lets go."""
     a, b = SCENES[0]
     p = clamp((t - a) / max(0.001, b - a))
@@ -148,7 +148,7 @@ def scene0(d, t):
         fu = clamp((p - 0.42) / 0.45)
         float_y = -150 * ease_out(fu)
     # toggle on the wall
-    toggle(d, 300, 620, on=not off, s=1.0)
+    toggle(d, hud, 300, 620, on=not off, s=1.0)
     # floating props
     if off:
         fu = clamp((p - 0.42) / 0.5)
@@ -172,7 +172,7 @@ def scene0(d, t):
             F.circle(d, (300 + i * 120, GROUND - ph * 600), 5 + (i % 3) * 3, (255, 250, 240, 200), None, 0)
 
 
-def scene1(d, t):
+def scene1(d, t, hud):
     """Eastward fling: everything slides sideways at 1600 km/h."""
     a, b = SCENES[1]
     p = clamp((t - a) / max(0.001, b - a))
@@ -205,10 +205,10 @@ def scene1(d, t):
     for i in range(6):
         yy = 900 + i * 90
         d.line([P(60, yy), P(520, yy)], fill=(*CORAL, 170), width=L(7))
-    speed_badge(d, 300, 420, 1600 * clamp((t - a) / 1.2), 1.0)
+    speed_badge(hud, 300, 420, 1600 * clamp((t - a) / 1.2), 1.0)
 
 
-def scene2(d, t):
+def scene2(d, t, hud):
     """Air leaves: sky turns to space, the streams go up."""
     a, b = SCENES[2]
     p = clamp((t - a) / max(0.001, b - a))
@@ -235,11 +235,11 @@ def scene2(d, t):
     for i in range(2):
         d.arc([P(x - 40 - i * 16, GROUND - 360), P(x + 40 + i * 16, GROUND - 250)],
               200, 340, fill=CORAL, width=L(6))
-    d.text(P(300, 470), "0%", font=font(96), fill=CORAL, anchor="mm")
-    d.text(P(300, 540), "ВОЗДУХА", font=font(30), fill=WHITE, anchor="mm")
+    hud.text(P(300, 470), "0%", font=font(96), fill=CORAL, anchor="mm")
+    hud.text(P(300, 540), "ВОЗДУХА", font=font(30), fill=WHITE, anchor="mm")
 
 
-def scene3(d, t):
+def scene3(d, t, hud):
     """Blood goes up: puffy face, pressure."""
     a, b = SCENES[3]
     p = clamp((t - a) / max(0.001, b - a))
@@ -271,16 +271,17 @@ def scene3(d, t):
         F.circle(d, (dx + 10 * math.sin(ph * 8 + i), dy), 12, (200, 90, 96), INK, 4)
     # arrow + pressure badge
     ay = hy - 190
-    d.line([P(hx + 150, ay + 90), P(hx + 150, ay - 40)], fill=CORAL, width=L(10))
-    d.line([P(hx + 130, ay - 16), P(hx + 150, ay - 44), P(hx + 170, ay - 16)], fill=CORAL, width=L(10))
+    hud.line([P(hx + 150, ay + 90), P(hx + 150, ay - 40)], fill=CORAL, width=L(10))
+    hud.line([P(hx + 130, ay - 16), P(hx + 150, ay - 44), P(hx + 170, ay - 16)], fill=CORAL, width=L(10))
     # heartbeat
     bx, by = 300, 700
     beat = 1 + 0.18 * math.sin(2 * math.pi * (t - a) * 2.0) ** 8
-    F.circle(d, (bx, by), 54 * beat, CORAL, INK, 7)
-    d.text(P(bx, by), "♥", font=font(52), fill=WHITE, anchor="mm")
+    r = 54 * beat
+    hud.ellipse([P(bx - r, by - r), P(bx + r, by + r)], fill=CORAL, outline=INK, width=L(7))
+    hud.text(P(bx, by), "♥", font=font(52), fill=WHITE, anchor="mm")
 
 
-def scene4(d, t):
+def scene4(d, t, hud):
     """Inner ear loses up."""
     a, b = SCENES[4]
     p = clamp((t - a) / max(0.001, b - a))
@@ -301,15 +302,15 @@ def scene4(d, t):
                 lean=tilt, head=tilt * 1.4, mouth="o", brow=9)
     F.hero(d, x, GROUND - 300 + 20 * math.sin(t * 2), h, pose)
     # two conflicting "up" arrows
-    d.line([P(400, 1450), P(330, 1120)], fill=CORAL, width=L(10))
-    d.line([P(310, 1150), P(330, 1112), P(360, 1146)], fill=CORAL, width=L(10))
-    d.line([P(560, 1120), P(700, 1430)], fill=TEAL, width=L(10))
-    d.line([P(676, 1400), P(704, 1434), P(666, 1446)], fill=TEAL, width=L(10))
-    d.text(P(330, 1080), "ГЛАЗА", font=font(28), fill=CORAL, anchor="mm")
-    d.text(P(740, 1460), "УХО", font=font(28), fill=TEAL, anchor="mm")
+    hud.line([P(400, 1450), P(330, 1120)], fill=CORAL, width=L(10))
+    hud.line([P(310, 1150), P(330, 1112), P(360, 1146)], fill=CORAL, width=L(10))
+    hud.line([P(560, 1120), P(700, 1430)], fill=TEAL, width=L(10))
+    hud.line([P(676, 1400), P(704, 1434), P(666, 1446)], fill=TEAL, width=L(10))
+    hud.text(P(330, 1080), "ГЛАЗА", font=font(28), fill=CORAL, anchor="mm")
+    hud.text(P(740, 1460), "УХО", font=font(28), fill=TEAL, anchor="mm")
 
 
-def scene5(d, t):
+def scene5(d, t, hud):
     """The planet splits: core pressure with nothing holding it."""
     a, b = SCENES[5]
     p = clamp((t - a) / max(0.001, b - a))
@@ -364,11 +365,11 @@ def scene5(d, t):
                 lean=16 * math.sin(2 * math.pi * (t - a) / 2.4), head=-8,
                 mouth="o", brow=10)
     F.hero(d, x, GROUND - 300 + 26 * math.sin(t * 2), h, pose)
-    d.text(P(300, 420), "3,6 МБАР", font=font(46), fill=MUSTARD, anchor="mm")
-    d.text(P(300, 482), "ДАВЛЕНИЕ ЯДРА", font=font(24), fill=WHITE, anchor="mm")
+    hud.text(P(300, 420), "3,6 МБАР", font=font(46), fill=MUSTARD, anchor="mm")
+    hud.text(P(300, 482), "ДАВЛЕНИЕ ЯДРА", font=font(24), fill=WHITE, anchor="mm")
 
 
-def scene6(d, t):
+def scene6(d, t, hud):
     """Punchline: gravity holds everything."""
     a, b = SCENES[6]
     p = clamp((t - a) / max(0.001, b - a))
@@ -405,11 +406,11 @@ def scene6(d, t):
             book(d, cxp, cyp, s_)
         if drop < 0.95:
             a0x, a0y = cxp - ux * 90, cyp - uy * 90
-            d.line([P(a0x, a0y), P(cxp - ux * 42, cyp - uy * 42)], fill=CORAL, width=L(7))
+            hud.line([P(a0x, a0y), P(cxp - ux * 42, cyp - uy * 42)], fill=CORAL, width=L(7))
             px1, py1 = cxp - ux * 60, cyp - uy * 60
-            d.line([P(px1 - uy * 16 + ux * 12, py1 + ux * 16 + uy * 12),
-                    P(cxp - ux * 42, cyp - uy * 42),
-                    P(px1 + uy * 16 + ux * 12, py1 - ux * 16 + uy * 12)], fill=CORAL, width=L(7))
+            hud.line([P(px1 - uy * 16 + ux * 12, py1 + ux * 16 + uy * 12),
+                      P(cxp - ux * 42, cyp - uy * 42),
+                      P(px1 + uy * 16 + ux * 12, py1 - ux * 16 + uy * 12)], fill=CORAL, width=L(7))
     pose = dict(front_leg=(-10, 12), back_leg=(10, 10), front_arm=(-140, -10), back_arm=(140, -14),
                 head=3 * math.sin(t * 2), mouth="smile", brow=0)
     F.hero(d, x, GROUND - 40 + hover, h, pose, ground=GROUND)
@@ -484,7 +485,8 @@ def compose(t):
     for i, (a, b) in enumerate(SCENES):
         if a <= t < b:
             idx = i
-    SCENE_FN[idx](d, t)
+    hud = Image.new("RGBA", scene.size) if F.REALISTIC else None
+    SCENE_FN[idx](d, t, ImageDraw.Draw(hud) if hud is not None else d)
 
     a, b = SCENES[idx]
     p = clamp((t - a) / max(0.001, b - a))
@@ -497,8 +499,8 @@ def compose(t):
     cam = Cam(base.cx + 10 * math.sin(2 * math.pi * t / 9.0) + shake * math.sin(t * 47),
               base.cy - 18 * p + shake * math.cos(t * 39), base.z * (1 + 0.035 * p))
     x0, y0, vw, vh = cam.view()
-    crop = scene.crop((int(x0 * U), int(y0 * U), int((x0 + vw) * U), int((y0 + vh) * U)))
-    frame = F.grade(crop.resize((CW, CH), Image.LANCZOS)).convert("RGBA")
+    view = (int(x0 * U), int(y0 * U), int((x0 + vw) * U), int((y0 + vh) * U))
+    frame = F.scene_frame(scene, view, hud)
     frame.alpha_composite(ui_layer(t))
     out = frame.convert("RGB").resize((W, H), Image.LANCZOS)
     return out if F.REALISTIC else F.grain(out, seed=(int(t * 6) % 4), amount=0.30)
