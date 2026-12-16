@@ -43,7 +43,8 @@ def bg_stage(d, t, kind="yard"):
                "table": (250, 240, 224), "sand": (250, 234, 206)}[kind]
     if F.REALISTIC:
         horizon = (178, 207, 213) if kind == "cold" else (194, 166, 130)
-        F.backdrop(d, (0, 0, SC_W, GROUND), sky_top, horizon)
+        F.backdrop(d, (0, 0, SC_W, GROUND), (102, 154, 183) if kind != "cold" else (123, 169, 204),
+                   horizon, surface="sky")
     else:
         d.rectangle([0, 0, SW, SH], fill=CREAM)
         d.rectangle([0, 0, SW, int(980 * U)], fill=sky_top)
@@ -56,13 +57,14 @@ def bg_stage(d, t, kind="yard"):
             a = math.radians(i * 45)
             d.line([P(sx + 145 * math.cos(a), sy + 145 * math.sin(a)),
                     P(sx + 198 * math.cos(a), sy + 198 * math.sin(a))], sun_col, L(10))
-        for (cx, cy, s) in ((250, 305, 1.0), (520, 205, 0.7)):
+        for (cx, cy, s) in (() if F.REALISTIC else ((250, 305, 1.0), (520, 205, 0.7))):
             cloud = (255, 252, 244) if kind != "cold" else (238, 248, 252)
             F.ellipse(d, (cx, cy), 108 * s, 50 * s, cloud, INK, 5)
             F.ellipse(d, (cx + 76 * s, cy - 16), 62 * s, 40 * s, cloud, INK, 5)
 
     ground = FLOOR if kind != "sand" else SAND
-    F.backdrop(d, (0, GROUND, SC_W, SC_H), F.shade(ground, .82), ground, flat=ground)
+    F.backdrop(d, (0, GROUND, SC_W, SC_H), F.shade(ground, .65), ground,
+               flat=ground, surface="wood" if kind == "table" else "concrete")
     d.line([P(0, GROUND), P(SC_W, GROUND)], INK, 7)
 
     if kind in ("yard", "water"):
@@ -88,8 +90,9 @@ def bg_stage(d, t, kind="yard"):
         F.ice_cube(d, 250, GROUND - 120, 230)
         F.ice_cube(d, 1310, GROUND - 80, 150)
     elif kind == "table":
-        F.backdrop(d, (0, 0, SC_W, 730), (250, 240, 224), (209, 185, 142))
-        F.backdrop(d, (0, 670, SC_W, 742), (198, 152, 108), (139, 92, 62))
+        F.backdrop(d, (0, 0, SC_W, 730), (159, 152, 156), (209, 185, 142),
+                   flat=(250, 240, 224), surface="wall")
+        F.backdrop(d, (0, 670, SC_W, 742), (198, 152, 108), (139, 92, 62), surface="wood")
         d.line([P(0, 670), P(SC_W, 670)], INK, 7)
         d.line([P(0, 742), P(SC_W, 742)], INK, 7)
         d.rectangle([int(120 * U), int(742 * U), int(190 * U), SH], fill=(168, 124, 86))
@@ -121,12 +124,13 @@ def scene0(d, t):
             u = clamp((p - pm) / max(0.02, nxt - pm))
             h = lerp(hv, marks[i + 1][1] if i + 1 < len(marks) else 135, smooth(u))
     x = 720
-    shadow(d, x, GROUND, 60 + h * 0.32)
+    if not F.REALISTIC:
+        shadow(d, x, GROUND, 60 + h * 0.32)
     sway = 4 * math.sin(2 * math.pi * t / 3.0)
     pose = dict(front_arm=(-20 + sway, 12), back_arm=(18 - sway, 14),
                 front_leg=(-6, 5), back_leg=(6, 5), head=2 * math.sin(t * 2),
                 mouth="o" if 0.2 < p < 0.85 else "smile", brow=4 if p > 0.2 else 0)
-    F.hero(d, x, GROUND, h, pose)
+    F.hero(d, x, GROUND, h, pose, ground=GROUND)
     for i, (pm, _) in enumerate(marks[1:]):
         u = clamp((p - pm) / 0.32)
         if 0 < u < 1:
@@ -144,7 +148,8 @@ def scene1(d, t):
     lift = ease_out((p - 0.30) / 0.42)
     crouch = math.sin(clamp((p - 0.10) / 0.20) * math.pi)
     hh = h * (1 - 0.14 * crouch) * (1 + 0.03 * lift)
-    shadow(d, x, GROUND, 78)
+    if not F.REALISTIC:
+        shadow(d, x, GROUND, 78)
     pose = dict(
         front_leg=(-14 - 16 * crouch, 16 + 20 * crouch),
         back_leg=(16 + 14 * crouch, 14 + 16 * crouch),
@@ -158,9 +163,9 @@ def scene1(d, t):
     cs = 320.0
     if lift < 0.02:
         F.crumb(d, x + 150, GROUND - cs * 0.34, cs, rot_=-5)
-        F.hero(d, x, GROUND, hh, pose)
+        F.hero(d, x, GROUND, hh, pose, ground=GROUND)
     else:
-        joints = F.hero(d, x, GROUND, hh, pose)
+        joints = F.hero(d, x, GROUND, hh, pose, ground=GROUND)
         hands = joints["hands"]
         hy = min(hands[0][1], hands[1][1])
         wob = 3.0 * math.sin(t * 26) * lift
@@ -210,8 +215,13 @@ def scene2(d, t):
               fill=(*BLUE, 220), outline=(*INK, 255), width=L(6))
     # giant water dome sitting on the ground
     rx, ry = 330, 300
-    d.ellipse([P(bx - rx, GROUND - ry * 2 + wobble), P(bx + rx, GROUND + 20)],
-              fill=(*BLUE, 225), outline=(*INK, 250), width=L(7))
+    if F.REALISTIC:
+        F.cast_shadow(d, [((bx, GROUND), (bx, GROUND - ry * 1.5), rx * .6)], GROUND, 100)
+        F.ellipse(d, (bx, GROUND - ry + 10 + wobble / 2), rx, ry + 10 - wobble / 2,
+                  (72, 173, 219), INK, 7, finish="gloss")
+    else:
+        d.ellipse([P(bx - rx, GROUND - ry * 2 + wobble), P(bx + rx, GROUND + 20)],
+                  fill=(*BLUE, 225), outline=(*INK, 250), width=L(7))
     F.poly(d, [(bx - 120, GROUND - ry * 2 + 30 + wobble), (bx - 40, GROUND - ry * 2 - 120 + wobble),
                (bx + 60, GROUND - ry * 2 + 10 + wobble)], (*BLUE, 225), (*INK, 250), 6)
     d.arc([P(bx - rx * 0.74, GROUND - ry * 2 + 30 + wobble), P(bx + rx * 0.2, GROUND - ry * 1.2 + wobble)],
@@ -223,8 +233,9 @@ def scene2(d, t):
                 front_arm=(88, -6), back_arm=(74, -18),
                 lean=lean, mouth="o" if push > 0.3 else "flat",
                 brow=9 if push > 0.3 else 2, head=3)
-    shadow(d, x, GROUND, 82)
-    joints = F.hero(d, x, GROUND, h, pose)
+    if not F.REALISTIC:
+        shadow(d, x, GROUND, 82)
+    joints = F.hero(d, x, GROUND, h, pose, ground=GROUND)
 
     # palms pressed flat into the water surface
     if push > 0.05:
@@ -256,11 +267,12 @@ def scene3(d, t):
     p = clamp((t - a) / max(0.001, b - a))
     x, h = 560.0, 320.0
     shiver = 4.0 * math.sin(t * 52) * (0.5 + 0.5 * p)
-    shadow(d, x, GROUND, 84)
+    if not F.REALISTIC:
+        shadow(d, x, GROUND, 84)
     pose = dict(front_leg=(-10, 20), back_leg=(12, 18),
                 front_arm=(-30, 104), back_arm=(28, 100),
                 head=3 * math.sin(t * 34), brow=9, mouth="flat", squash=0.94)
-    F.hero(d, x + shiver, GROUND, h, pose)
+    F.hero(d, x + shiver, GROUND, h, pose, ground=GROUND)
     # scarf (thick, wrapped)
     F.rrect(d, (x - 52 + shiver, GROUND - h * 0.775, x + 52 + shiver, GROUND - h * 0.71),
             r=16, fill=CORAL, outline=INK, w=6)
@@ -311,14 +323,15 @@ def scene4(d, t):
     fy = GROUND if land else lerp(742, GROUND, ease_in(fu))
     lu = clamp((p - 0.60) / 0.14)
     squash = 1 - 0.30 * math.sin(lu * math.pi) if land else 1.0
-    shadow(d, x, GROUND, 84 if land else 40)
+    if not F.REALISTIC:
+        shadow(d, x, GROUND, 84 if land else 40)
     if land:
         pose = dict(front_arm=(-86, 16), back_arm=(86, 16), front_leg=(-24, 12),
                     back_leg=(24, 12), mouth="smile", brow=0)
     else:
         pose = dict(front_arm=(-150, -12), back_arm=(150, -12), front_leg=(-18, 34),
                     back_leg=(18, 30), mouth="o", brow=8)
-    F.hero(d, x, fy, h * squash, pose)
+    F.hero(d, x, fy, h * squash, pose, ground=GROUND)
     if not land and 0.08 < p < 0.6:
         for i in range(4):
             yy = fy - 30 - i * 48
@@ -347,11 +360,12 @@ def scene5(d, t):
         F.ant(d, ax, GROUND - 74, s=1.35, flip=True, phase=t * 7 + i)
     # hero and one same-size ant, side by side
     hx_, hh_ = 470.0, 250.0
-    shadow(d, hx_, GROUND, 74)
+    if not F.REALISTIC:
+        shadow(d, hx_, GROUND, 74)
     wave = math.sin(2 * math.pi * (t - a) * 2.6)
     pose = dict(front_arm=(-150 + 10 * wave, -10), back_arm=(16, 12),
                 front_leg=(-6, 5), back_leg=(6, 4), mouth="smile", head=-6)
-    F.hero(d, hx_, GROUND, hh_, pose)
+    F.hero(d, hx_, GROUND, hh_, pose, ground=GROUND)
     # the ant stands next to him and raises a foreleg
     ax2 = 800.0
     shadow(d, ax2 - 20, GROUND + 6, 96, a=34)
@@ -368,11 +382,12 @@ def scene6(d, t):
     a, b = SCENES[6]
     p = clamp((t - a) / max(0.001, b - a))
     x, h = 540.0, 360.0
-    shadow(d, x, GROUND, 96)
+    if not F.REALISTIC:
+        shadow(d, x, GROUND, 96)
     wave = math.sin(2 * math.pi * (t - a) * 2.4)
     pose = dict(front_arm=(-152 + 14 * wave, -6), back_arm=(18, 12),
                 front_leg=(-6, 5), back_leg=(6, 4), mouth="smile", head=2 * wave)
-    F.hero(d, x, GROUND, h, pose)
+    F.hero(d, x, GROUND, h, pose, ground=GROUND)
     if p > 0.10:
         u = back_out((p - 0.10) / 0.30)
         qs = 170 * u
@@ -473,7 +488,7 @@ def compose(t):
               base.z * (1 + 0.035 * p))
     x0, y0, vw, vh = cam.view()
     crop = scene.crop((int(x0 * U), int(y0 * U), int((x0 + vw) * U), int((y0 + vh) * U)))
-    frame = crop.resize((CW, CH), Image.LANCZOS).convert("RGBA")
+    frame = F.grade(crop.resize((CW, CH), Image.LANCZOS)).convert("RGBA")
     frame.alpha_composite(ui_layer(t))
     return frame.convert("RGB").resize((W, H), Image.LANCZOS)
 

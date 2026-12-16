@@ -112,6 +112,24 @@ class OverlayTests(unittest.TestCase):
         self.assertGreater(image.getpixel((59, 39))[3], image.getpixel((30, 39))[3])
         self.assertEqual(image.getpixel((10, 20)), (0, 0, 0, 0))
 
+    def test_cylinder_keeps_light_direction_and_material_changes_reflections(self):
+        image = Image.new("RGBA", (160, 160))
+        pen = ImageDraw.Draw(image)
+        fill = (150, 125, 100)
+        self.assertTrue(lighting.capsule(pen, (48, 24), (48, 136), 17, 17, fill, None, 0, "metal"))
+        self.assertGreater(sum(image.getpixel((40, 80))[:3]), sum(image.getpixel((59, 80))[:3]) + 60)
+        self.assertEqual(image.getpixel((32, 9))[3], 0)
+        self.assertNotEqual(lighting.material(fill, "cylinder", "metal").tobytes(),
+                            lighting.material(fill, "cylinder", "fabric").tobytes())
+
+    def test_cast_shadow_projects_height_down_and_right(self):
+        image = Image.new("RGBA", (220, 130))
+        pen = ImageDraw.Draw(image)
+        self.assertTrue(lighting.cast_shadow(pen, [((45, 80), (45, 20), 14)], 80, 160))
+        self.assertGreater(image.getpixel((88, 92))[3], 55)
+        self.assertEqual(image.getpixel((12, 92))[3], 0)
+        self.assertEqual(image.getpixel((45, 25))[3], 0)
+
     def test_voice_source_changes_reset_disclosure_without_discarding_edits(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "meta.json"

@@ -100,54 +100,61 @@ def line(d, pts, fill=INK, w=6, joint="curve"):
     d.line([P(*p) for p in pts], fill=fill, width=L(w), joint=joint)
 
 
-def circle(d, xy, r, fill, outline=INK, w=6):
-    ellipse(d, xy, r, r, fill, outline, w)
+def circle(d, xy, r, fill, outline=INK, w=6, *, finish="matte"):
+    ellipse(d, xy, r, r, fill, outline, w, finish=finish)
 
 
-def ellipse(d, xy, rx, ry, fill, outline=INK, w=6):
+def ellipse(d, xy, rx, ry, fill, outline=INK, w=6, *, finish="matte"):
     x, y = xy
     box = *P(x - rx, y - ry), *P(x + rx, y + ry)
-    if REALISTIC and lighting.paint(d, "ellipse", box, fill):
+    if REALISTIC and lighting.paint(d, "ellipse", box, fill, finish=finish):
         if outline:
-            d.ellipse(box, outline=outline, width=L(w))
+            edge, width = lighting.stroke(outline, fill, L(w))
+            d.ellipse(box, outline=edge, width=width)
     else:
         d.ellipse(box, fill=fill, outline=outline, width=L(w))
 
 
-def rrect(d, box, r, fill, outline=INK, w=6):
+def rrect(d, box, r, fill, outline=INK, w=6, *, finish="matte", form=None):
     x0, y0, x1, y1 = box
     box = *P(x0, y0), *P(x1, y1)
     radius = L(r)
-    if REALISTIC and lighting.paint(d, "round", box, fill, radius):
+    if REALISTIC and lighting.paint(d, "round", box, fill, radius, form=form, finish=finish):
         if outline:
-            d.rounded_rectangle(box, radius=radius, outline=outline, width=L(w))
+            edge, width = lighting.stroke(outline, fill, L(w))
+            d.rounded_rectangle(box, radius=radius, outline=edge, width=width)
     else:
         d.rounded_rectangle(box, radius=radius, fill=fill, outline=outline, width=L(w) if outline else 0)
 
 
-def poly(d, pts, fill, outline=INK, w=6, close=True):
+def poly(d, pts, fill, outline=INK, w=6, close=True, *, finish="matte", form=None):
     pp = [P(*p) for p in pts]
     if REALISTIC and len(pp) >= 3:
         xs, ys = zip(*pp)
-        painted = lighting.paint(d, "polygon", (min(xs), min(ys), max(xs), max(ys)), fill, pp)
+        painted = lighting.paint(d, "polygon", (min(xs), min(ys), max(xs), max(ys)), fill, pp,
+                                 finish=finish, form=form)
     else:
         painted = False
     if not painted:
         d.polygon(pp, fill=fill)
     if outline:
-        d.line(pp + [pp[0]] if close else pp, fill=outline, width=L(w), joint="curve")
+        edge, width = lighting.stroke(outline, fill, L(w)) if painted else (outline, L(w))
+        d.line(pp + [pp[0]] if close else pp, fill=edge, width=width, joint="curve")
 
 
-def capsule(d, p1, p2, w, fill, outline=INK, ow=6, w2=None, flat_shadow=False):
-    """Limb segment with round caps, optional taper and a flat shadow bevel."""
+def capsule(d, p1, p2, w, fill, outline=INK, ow=6, w2=None, flat_shadow=False, *, finish="matte"):
+    """Limb segment with round caps, optional taper and a flat-mode shadow bevel."""
+    r1 = w / 2
+    r2 = (w2 if w2 is not None else w) / 2
+    if REALISTIC and isinstance(fill, tuple) and len(fill) == 3:
+        if lighting.capsule(d, P(*p1), P(*p2), r1 * U, r2 * U, fill, outline, L(ow), finish):
+            return
     x1, y1 = p1
     x2, y2 = p2
     if flat_shadow:
         ox, oy = 0.10 * w, 0.12 * w
         capsule(d, (x1 + ox, y1 + oy), (x2 + ox, y2 + oy), w, shade(fill),
                 None, 0, w2=w2)
-    r1 = w / 2
-    r2 = (w2 if w2 is not None else w) / 2
     ang = math.atan2(y2 - y1, x2 - x1)
     nx, ny = -math.sin(ang), math.cos(ang)
     quad = [(x1 + nx * r1, y1 + ny * r1), (x2 + nx * r2, y2 + ny * r2),
@@ -161,19 +168,36 @@ def capsule(d, p1, p2, w, fill, outline=INK, ow=6, w2=None, flat_shadow=False):
 def shadow_blob(d, xy, rx, ry, a=42):
     x, y = xy
     if REALISTIC:
-        cast = (*P(x - rx * 1.35, y - ry * 1.5), *P(x + rx * 1.65, y + ry * 2))
+        lighting.cast_shadow(d, [(P(x - rx * .25, y), P(x + rx * .40, y - rx * .72), ry * U * 2.2)],
+                             y * U, min(255, a * 2))
         contact = (*P(x - rx, y - ry), *P(x + rx, y + ry))
-        if lighting.contact_shadow(d, cast, INK, a) and lighting.contact_shadow(d, contact, INK, min(255, a * 2)):
+        if lighting.contact_shadow(d, contact, (36, 26, 50), min(255, a * 3)):
             return
     d.ellipse([P(x - rx, y - ry), P(x + rx, y + ry)], fill=(INK[0], INK[1], INK[2], a))
 
 
-def backdrop(d, box, top, bottom=None, *, flat=None):
+def backdrop(d, box, top, bottom=None, *, flat=None, surface="gradient"):
     """Paint a textured depth gradient in a logical-pixel box; flat uses one color."""
     x0, y0, x1, y1 = box
     bounds = *P(x0, y0), *P(x1, y1)
-    if not (REALISTIC and lighting.backdrop(d, bounds, top, bottom or top)):
+    if not (REALISTIC and lighting.backdrop(d, bounds, top, bottom or top, surface)):
         d.rectangle(bounds, fill=flat if flat is not None else top)
+
+
+def glow(d, xy, rx, ry, color, opacity=120):
+    if REALISTIC:
+        x, y = xy
+        lighting.contact_shadow(d, (*P(x - rx, y - ry), *P(x + rx, y + ry)), color, opacity)
+
+
+def cast_shadow(d, segments, ground, opacity=120):
+    """Project (start, end, radius) silhouette segments down-right onto ground."""
+    if REALISTIC:
+        lighting.cast_shadow(d, [(P(*a), P(*b), r * U) for a, b, r in segments], ground * U, opacity)
+
+
+def grade(scene):
+    return lighting.grade(scene) if REALISTIC else scene
 
 
 # ------------------------------------------------------------------ hero rig
@@ -192,7 +216,7 @@ UP_ARM, FORE_ARM = 47.0, 45.0
 THIGH, SHIN = 56.0, 52.0
 
 
-def hero(d, x, y, h, pose, flip=False, alpha=255):
+def hero(d, x, y, h, pose, flip=False, alpha=255, *, ground=None):
     """Draw the flat 2D character with feet at (x, y); h = full height."""
     k = h / HERO_H
     sgn = -1 if flip else 1
@@ -204,38 +228,62 @@ def hero(d, x, y, h, pose, flip=False, alpha=255):
     lean = ang.get("lean", 0)
     sq = ang.get("squash", 1.0)
 
-    def limb(origin, a0, a1, l0, l1, w, fill):
+    def joints(origin, a0, a1, l0, l1):
         a = math.radians(a0)
         p1 = (origin[0] + math.sin(a) * l0, origin[1] + math.cos(a) * l0)
         a2 = math.radians(a0 + a1)
         p2 = (p1[0] + math.sin(a2) * l1, p1[1] + math.cos(a2) * l1)
-        capsule(d, T(origin), T(p1), w * k, fill, w2=(w - 4) * k, flat_shadow=True)
-        capsule(d, T(p1), T(p2), (w - 4) * k, fill, w2=(w - 9) * k, flat_shadow=True)
+        return p1, p2
+
+    def limb(origin, a0, a1, l0, l1, w, fill, finish):
+        p1, p2 = joints(origin, a0, a1, l0, l1)
+        capsule(d, T(origin), T(p1), w * k, fill, w2=(w - 4) * k, flat_shadow=True, finish=finish)
+        capsule(d, T(p1), T(p2), (w - 4) * k, fill, w2=(w - 9) * k, flat_shadow=True, finish=finish)
         return p2
 
     # ---- legs (back leg first, darker)
     back_leg = ang.get("back_leg", (4, 8))
-    p_back = limb((HIP_X, HIP_Y - 4), back_leg[0], back_leg[1], THIGH, SHIN, 27, (SKIN_D))
+    b_arm = ang.get("back_arm", (8, 12))
+    f_leg = ang.get("front_leg", (-4, 6))
+    f_arm = ang.get("front_arm", (-8, 10))
+    if REALISTIC and ground is not None:
+        head = T(rot((0, HEAD_Y), lean + ang.get("head", 0), (0, SH_Y)))
+        segments = [(head, head, 44 * k), (T(rot((0, SH_Y), lean)), T(rot((0, HIP_Y), lean)), 29 * k)]
+        for origin, angles, lengths, r in (
+                ((HIP_X, HIP_Y - 4), back_leg, (THIGH, SHIN), 13),
+                ((-HIP_X, HIP_Y), f_leg, (THIGH, SHIN), 14),
+                ((SH_X - 4, SH_Y + 6), b_arm, (UP_ARM, FORE_ARM), 12),
+                ((-SH_X + 4, SH_Y + 6), f_arm, (UP_ARM, FORE_ARM), 12)):
+            joint, end = joints(origin, *angles, *lengths)
+            segments.extend(((T(origin), T(joint), r * k), (T(joint), T(end), r * .78 * k)))
+            ex, ey = T(end)
+            if origin[1] >= HIP_Y - 4 and abs(ground - ey) < 34 * k:
+                glow(d, (ex, ground + 5 * k), 31 * k, 12 * k, (31, 20, 44),
+                     int(160 * clamp(1 - abs(ground - ey) / (36 * k))))
+        cast_shadow(d, segments, ground, int(148 * clamp(1 - max(0, ground - y) / (h * 1.4))))
+
+    p_back = limb((HIP_X, HIP_Y - 4), *back_leg, THIGH, SHIN, 27, SKIN_D, "skin")
     _shoe(d, T(p_back), k, flip, shade=True)
     # ---- back arm
-    circle(d, T((SH_X - 2, SH_Y + 8)), 14 * k, TEAL_D, INK, 5)
-    b_arm = ang.get("back_arm", (8, 12))
-    p_ba = limb((SH_X - 4, SH_Y + 6), b_arm[0], b_arm[1], UP_ARM, FORE_ARM, 24, TEAL_D)
+    circle(d, T((SH_X - 2, SH_Y + 8)), 14 * k, TEAL_D, INK, 5, finish="fabric")
+    p_ba = limb((SH_X - 4, SH_Y + 6), *b_arm, UP_ARM, FORE_ARM, 24, TEAL_D, "fabric")
     _hand(d, T(p_ba), 11 * k, SKIN_D, mirrored=False)
 
     # ---- neck (behind the torso and the collar)
     hx0, hy0 = rot((0, HEAD_Y), lean + ang.get("head", 0), (0, SH_Y))
-    d.polygon([P(x + (hx0 - 15) * k, y + (hy0 + 30) * k), P(x + (hx0 + 15) * k, y + (hy0 + 30) * k),
-               P(x + (hx0 + 17) * k, y + (SH_Y + 6) * k), P(x + (hx0 - 17) * k, y + (SH_Y + 6) * k)],
-              fill=shade(SKIN), outline=INK, width=L(5))
+    if not REALISTIC:
+        d.polygon([P(x + (hx0 - 15) * k, y + (hy0 + 30) * k), P(x + (hx0 + 15) * k, y + (hy0 + 30) * k),
+                   P(x + (hx0 + 17) * k, y + (SH_Y + 6) * k), P(x + (hx0 - 17) * k, y + (SH_Y + 6) * k)],
+                  fill=shade(SKIN), outline=INK, width=L(5))
 
     # ---- torso
     hipL, hipR = (-HIP_X, HIP_Y), (HIP_X, HIP_Y)
     shL, shR = (-SH_X, SH_Y), (SH_X, SH_Y)
     torso = [hipL, shL, (0, SH_Y - 16), shR, hipR]
     torso = [rot(p, lean) for p in torso]
-    poly(d, [T((p[0] + 4, p[1] + 5)) for p in torso], shade(MUSTARD), None, 0)
-    poly(d, [T(p) for p in torso], MUSTARD, INK, 6)
+    if not REALISTIC:
+        poly(d, [T((p[0] + 4, p[1] + 5)) for p in torso], shade(MUSTARD), None, 0)
+    poly(d, [T(p) for p in torso], MUSTARD, INK, 6, finish="fabric", form="cylinder")
     # shirt detail: collar + pocket
     collar = [rot(p, lean) for p in [(-14, SH_Y - 6), (0, SH_Y + 18), (14, SH_Y - 6)]]
     poly(d, [T(p) for p in collar], CORAL, INK, 5, close=True)
@@ -244,22 +292,26 @@ def hero(d, x, y, h, pose, flip=False, alpha=255):
          TEAL, INK, 4)
 
     # ---- front leg
-    f_leg = ang.get("front_leg", (-4, 6))
-    p_front = limb((-HIP_X, HIP_Y), f_leg[0], f_leg[1], THIGH, SHIN, 28, SKIN)
+    p_front = limb((-HIP_X, HIP_Y), *f_leg, THIGH, SHIN, 28, SKIN, "skin")
     kx = -HIP_X + math.sin(math.radians(f_leg[0])) * THIGH * 1.0
     ky = HIP_Y + math.cos(math.radians(f_leg[0])) * THIGH * 1.0
-    circle(d, T((kx, ky)), 12 * k, SKIN, INK, 4)
+    if not REALISTIC:
+        circle(d, T((kx, ky)), 12 * k, SKIN, INK, 4)
     _shoe(d, T(p_front), k, flip)
 
     # ---- head
     head_tilt = ang.get("head", 0)
     hx, hy = rot((0, HEAD_Y), lean + head_tilt, (0, SH_Y))
     hx += 0
-    d.rectangle([P(x + (-13) * k, y + (hy + 30) * k), P(x + 13 * k, y + (SH_Y + 8) * k)],
-                fill=SKIN_D, outline=INK, width=L(5))
-    circle(d, T((hx - 45, hy + 7)), 9 * k, shade(SKIN), INK, 4)
-    circle(d, T((hx + 5, hy + 6)), 41 * k, shade(SKIN), None, 0)
-    circle(d, T((hx, hy + 2)), 43 * k, SKIN, INK, 6)
+    if REALISTIC:
+        capsule(d, T((hx, hy + 30)), T((0, SH_Y + 7)), 24 * k, SKIN_D, INK, 3, finish="skin")
+    else:
+        d.rectangle([P(x + (-13) * k, y + (hy + 30) * k), P(x + 13 * k, y + (SH_Y + 8) * k)],
+                    fill=SKIN_D, outline=INK, width=L(5))
+    circle(d, T((hx - 45, hy + 7)), 9 * k, shade(SKIN), INK, 4, finish="skin")
+    if not REALISTIC:
+        circle(d, T((hx + 5, hy + 6)), 41 * k, shade(SKIN), None, 0)
+    circle(d, T((hx, hy + 2)), 43 * k, SKIN, INK, 6, finish="skin")
     # hair: flat cap shape
     hair = [(hx - 44, hy - 6), (hx - 34, hy - 40), (hx + 34, hy - 40), (hx + 44, hy - 6),
             (hx + 26, hy - 16), (hx - 26, hy - 16)]
@@ -267,10 +319,11 @@ def hero(d, x, y, h, pose, flip=False, alpha=255):
     _face(d, T((hx, hy)), abs(k), ang)
 
     # shoulder cap so the sleeve meets the body
-    circle(d, T((-SH_X + 2, SH_Y + 8)), 15 * k, TEAL, INK, 5)
+    if REALISTIC:
+        glow(d, T((-SH_X + 3, SH_Y + 12)), 24 * k, 23 * k, (67, 34, 58), 168)
+    circle(d, T((-SH_X + 2, SH_Y + 8)), 15 * k, TEAL, INK, 5, finish="fabric")
     # ---- front arm
-    f_arm = ang.get("front_arm", (-8, 10))
-    p_fa = limb((-SH_X + 4, SH_Y + 6), f_arm[0], f_arm[1], UP_ARM, FORE_ARM, 25, TEAL)
+    p_fa = limb((-SH_X + 4, SH_Y + 6), *f_arm, UP_ARM, FORE_ARM, 25, TEAL, "fabric")
     _hand(d, T(p_fa), 12 * k, SKIN, mirrored=True)
     return {"hands": [T(p_ba), T(p_fa)], "head": T((hx, hy)),
             "waist": T((0, HIP_Y)), "feet": (x, y)}
@@ -280,8 +333,13 @@ def _hand(d, p, r, fill, mirrored=False):
     """Palm + thumb instead of a plain circle, so grips read at small sizes."""
     x, y = p
     rx, ry = r * 1.05, r * 1.25
-    d.ellipse([P(x - rx, y - ry), P(x + rx, y + ry)], fill=fill, outline=INK, width=L(5))
     sx = 1 if mirrored else -1
+    if REALISTIC:
+        capsule(d, (x + sx * rx * .60, y - ry * .2), (x + sx * rx * 1.35, y - ry * .83),
+                r * .58, fill, INK, 3, finish="skin")
+        ellipse(d, p, rx, ry, fill, INK, 5, finish="skin")
+        return
+    d.ellipse([P(x - rx, y - ry), P(x + rx, y + ry)], fill=fill, outline=INK, width=L(5))
     d.line([P(x + sx * rx * 0.7, y - ry * 0.2), P(x + sx * rx * 1.5, y - ry * 0.9)],
            fill=fill, width=max(2, L(r * 0.55)))
     d.line([P(x + sx * rx * 0.7, y - ry * 0.2), P(x + sx * rx * 1.5, y - ry * 0.9)],
@@ -315,6 +373,11 @@ def _face(d, c, k, pose):
         look = pose.get("look", 0) * abs(k)
         for sx in (-1, 1):
             cx = x + sx * ex
+            if REALISTIC:
+                ellipse(d, (cx, y + ey), er, er * 1.15, WHITE, INK, 3, finish="gloss")
+                circle(d, (cx + look, y + ey), er * .59, (35, 29, 25), None, 0, finish="gloss")
+                circle(d, (cx + look - er * .29, y + ey - er * .30), er * .17, WHITE, None, 0)
+                continue
             d.ellipse([P(cx - er, y + ey - er * 1.15), P(cx + er, y + ey + er * 1.15)],
                       fill=WHITE, outline=INK, width=L(3))
             d.ellipse([P(cx - er * 0.55 + look, y + ey - er * 0.55), P(cx + er * 0.55 + look, y + ey + er * 0.55)],
@@ -374,10 +437,16 @@ def ant(d, x, y, s=1.0, flip=False, phase=0.0):
 
     # legs
     for i, (lx, ly) in enumerate([(-14, 0), (0, 2), (14, 0)]):
-        line(d, [T(lx, -8), T(lx - 6 + wig, 8), T(lx - 10 + wig, 14)], INK, max(2, 3 * s))
+        leg = [T(lx, -8), T(lx - 6 + wig, 8), T(lx - 10 + wig, 14)]
+        if REALISTIC:
+            for a, b in zip(leg, leg[1:]):
+                capsule(d, a, b, max(2, 4 * s), (74, 54, 46), None, finish="gloss")
+        else:
+            line(d, leg, INK, max(2, 3 * s))
     # body: three blobs
     for (bx, by, r) in [(26, -14, 9), (8, -16, 11), (-12, -14, 12)]:
-        circle(d, T(bx, by), r * s, (54, 40, 36) if bx > 0 else (74, 54, 46), INK, max(2, 3 * s))
+        circle(d, T(bx, by), r * s, (54, 40, 36) if bx > 0 else (74, 54, 46), INK,
+               max(2, 3 * s), finish="gloss")
     # antennae
     line(d, [T(34, -16), T(44, -30)], INK, max(2, 2.5 * s))
     line(d, [T(36, -12), T(48, -22)], INK, max(2, 2.5 * s))

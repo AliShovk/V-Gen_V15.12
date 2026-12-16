@@ -42,13 +42,22 @@ def shadow(d, x, y, w, a=46):
 
 # ------------------------------------------------------------------ backgrounds
 def bg_room(d, t, dark=0.0):
+    wx0, wy0, wx1, wy1 = 980, 380, 1340, 760
     if F.REALISTIC:
-        F.backdrop(d, (0, 0, SC_W, GROUND), (239, 223, 196), (198, 162, 120))
+        F.backdrop(d, (0, 0, SC_W, GROUND), (145, 141, 158), (130, 98, 91), surface="wall")
+        F.backdrop(d, (0, GROUND, SC_W, SC_H), (94, 72, 70), (197, 137, 89), surface="wood")
+        F.glow(d, (300, 470), 460, 650, (255, 178, 88), 122)
+        F.rrect(d, (wx0 - 19, wy0 - 19, wx1 + 19, wy1 + 19), 16, (100, 67, 52), finish="wood")
+        F.backdrop(d, (wx0, wy0, wx1, wy1), (81, 137, 194), (189, 206, 212), surface="sky")
+        F.rrect(d, (0, GROUND - 41, SC_W, GROUND), 2, (106, 76, 70), None, finish="wood", form="plane")
+        F.rrect(d, (226, 446, 374, 498), 19, (255, 199, 123), None, finish="gloss")
+        if dark > 0:
+            d.rectangle([0, 0, SW, SH], fill=(15, 18, 41, int(125 * dark)))
+        return
     else:
         d.rectangle([0, 0, SW, SH], fill=CREAM)
         d.rectangle([0, 0, SW, int(980 * U)], fill=(250, 240, 224))
     # window with a flat sky
-    wx0, wy0, wx1, wy1 = 980, 380, 1340, 760
     F.rrect(d, (wx0, wy0, wx1, wy1), 18, SKY, INK, 8)
     d.line([P((wx0 + wx1) / 2, wy0 + 8), P((wx0 + wx1) / 2, wy1 - 8)], fill=INK, width=L(6))
     d.line([P(wx0 + 8, (wy0 + wy1) / 2), P(wx1 - 8, (wy0 + wy1) / 2)], fill=INK, width=L(6))
@@ -65,7 +74,7 @@ def bg_room(d, t, dark=0.0):
 
 
 def bg_space(d, t, stars=70, horizon=True):
-    F.backdrop(d, (0, 0, SC_W, SC_H), SPACE, SPACE_D)
+    F.backdrop(d, (0, 0, SC_W, SC_H), SPACE, SPACE_D, surface="space")
     for i in range(stars):
         sx = (i * 197 + 60) % SC_W
         sy = (i * 263 + 40) % SC_H
@@ -73,7 +82,8 @@ def bg_space(d, t, stars=70, horizon=True):
         F.circle(d, (sx, sy), (3 + (i % 3) * 2) * tw, STAR, None, 0)
     # earth limb
     if horizon:
-        F.ellipse(d, (SC_W / 2, GROUND + 550), SC_W / 2 + 500, 850, (38, 92, 108), None, 0)
+        F.glow(d, (480, GROUND + 385), 1160, 747, (70, 152, 241), 200)
+        F.ellipse(d, (SC_W / 2, GROUND + 550), SC_W / 2 + 500, 850, (38, 92, 108), None, 0, finish="concrete")
         d.arc([P(-500, GROUND - 300), P(SC_W + 500, GROUND + 1400)], 200, 340,
               fill=(120, 220, 230), width=L(8))
 
@@ -81,25 +91,30 @@ def bg_space(d, t, stars=70, horizon=True):
 # ------------------------------------------------------------------ props
 def mug(d, x, y, s=1.0, rot_=0.0):
     rrect_box = (x - 42 * s, y - 50 * s, x + 42 * s, y + 50 * s)
+    if F.REALISTIC:
+        F.ellipse(d, (x + 42 * s, y), 29 * s, 34 * s, (134, 58, 63), finish="gloss")
+        F.rrect(d, rrect_box, 14 * s, CORAL, INK, 6, finish="gloss")
+        F.ellipse(d, (x, y - 47 * s), 41 * s, 13 * s, (135, 68, 63), (255, 179, 151), 4, finish="gloss")
+        return
     F.rrect(d, rrect_box, 14 * s, CORAL, INK, 6)
     d.arc([P(x + 26 * s, y - 26 * s), P(x + 78 * s, y + 26 * s)], 300, 60, fill=INK, width=L(6))
 
 
 def book(d, x, y, s=1.0, rot_=0.0):
-    F.rrect(d, (x - 60 * s, y - 22 * s, x + 60 * s, y + 22 * s), 6, MUSTARD, INK, 6)
+    F.rrect(d, (x - 60 * s, y - 22 * s, x + 60 * s, y + 22 * s), 6, MUSTARD, INK, 6, finish="fabric", form="plane")
     d.line([P(x - 30 * s, y - 18 * s), P(x - 30 * s, y + 18 * s)], fill=INK, width=L(5))
     d.line([P(x - 10 * s, y - 8 * s), P(x + 44 * s, y - 8 * s)], fill=(240, 220, 190), width=L(5))
 
 
 def pencil(d, x, y, s=1.0):
-    F.rrect(d, (x - 8 * s, y - 60 * s, x + 8 * s, y + 40 * s), 4, (244, 196, 92), INK, 5)
+    F.rrect(d, (x - 8 * s, y - 60 * s, x + 8 * s, y + 40 * s), 4, (244, 196, 92), INK, 5, finish="wood")
     F.poly(d, [(x - 8 * s, y + 40 * s), (x + 8 * s, y + 40 * s), (x, y + 66 * s)], (60, 44, 40), INK, 5)
 
 
 def toggle(d, x, y, on=True, s=1.0):
-    F.rrect(d, (x - 90 * s, y - 46 * s, x + 90 * s, y + 46 * s), 40 * s, (228, 226, 220), INK, 7)
+    F.rrect(d, (x - 90 * s, y - 46 * s, x + 90 * s, y + 46 * s), 40 * s, (228, 226, 220), INK, 7, finish="metal")
     cx = x + (40 if on else -40) * s
-    F.circle(d, (cx, y), 34 * s, TEAL if on else CORAL, INK, 7)
+    F.circle(d, (cx, y), 34 * s, TEAL if on else CORAL, INK, 7, finish="gloss")
     d.text(P(x, y + 74 * s), "ГРАВИТАЦИЯ", font=font(30), fill=INK, anchor="mm")
     d.text(P(x, y + 108 * s), "ВКЛ" if on else "ВЫКЛ", font=font(34), fill=(TEAL_D if on else CORAL), anchor="mm")
 
@@ -141,7 +156,7 @@ def scene0(d, t):
         book(d, 1150 + 30 * fu, 1320 - 200 * fu, 0.8)
         pencil(d, 850 - 40 * fu, 1280 - 320 * fu, 0.9)
     sh_a = int(46 * (1 - clamp((p - 0.42) * 2.4)))
-    if sh_a > 4:
+    if sh_a > 4 and not F.REALISTIC:
         shadow(d, x, GROUND, 90, a=sh_a)
     pose = dict(front_leg=(-24, 34) if off else (-8, 10), back_leg=(18, 28) if off else (8, 8),
                 front_arm=(-46, 24) if off else (-16, 10), back_arm=(38, 20) if off else (16, 12),
@@ -149,7 +164,7 @@ def scene0(d, t):
                 mouth="o" if off else "flat", brow=8 if off else 0)
     if 0.12 < p < 0.42:
         pose["front_arm"] = (-150, -10)
-    F.hero(d, x, GROUND + float_y, h, pose)
+    F.hero(d, x, GROUND + float_y, h, pose, ground=GROUND)
     # dust motes rising
     if off:
         for i in range(8):
@@ -161,10 +176,16 @@ def scene1(d, t):
     """Eastward fling: everything slides sideways at 1600 km/h."""
     a, b = SCENES[1]
     p = clamp((t - a) / max(0.001, b - a))
-    d.rectangle([0, 0, SW, SH], fill=(250, 240, 224))
-    d.rectangle([0, 0, SW, int(900 * U)], fill=SKY)
-    d.rectangle([0, int(GROUND * U), SW, SH], fill=FLOOR)
-    d.line([P(0, GROUND), P(SC_W, GROUND)], INK, 7)
+    if F.REALISTIC:
+        F.backdrop(d, (0, 0, SC_W, GROUND), (66, 119, 172), (194, 191, 185), surface="sky")
+        F.backdrop(d, (0, GROUND, SC_W, SC_H), (93, 92, 106), (172, 152, 128), surface="concrete")
+        F.cast_shadow(d, [((795, GROUND), (795, 420), 35)], GROUND, 120)
+        F.glow(d, (795, GROUND + 6), 90, 22, (35, 29, 63), 150)
+    else:
+        d.rectangle([0, 0, SW, SH], fill=(250, 240, 224))
+        d.rectangle([0, 0, SW, int(900 * U)], fill=SKY)
+        d.rectangle([0, int(GROUND * U), SW, SH], fill=FLOOR)
+        d.line([P(0, GROUND), P(SC_W, GROUND)], INK, 7)
     scroll = (t - a) * 2600
     for i in range(16):
         gx = (i * 180 - scroll) % (SC_W + 240) - 120
@@ -174,7 +195,7 @@ def scene1(d, t):
         d.line([P(sx, 620 + (i % 3) * 120), P(sx + 200, 620 + (i % 3) * 120)],
                fill=(255, 255, 255, 150), width=L(6))
     # the pole he hangs onto
-    F.rrect(d, (760, 420, 830, GROUND), 12, (206, 198, 186), INK, 7)
+    F.rrect(d, (760, 420, 830, GROUND), 12, (206, 198, 186), INK, 7, finish="metal")
     x, h = 700.0, 330.0
     lean = -22
     pose = dict(front_leg=(-26, 34), back_leg=(-6, 26), front_arm=(-120, -30), back_arm=(-96, -40),
@@ -222,13 +243,18 @@ def scene3(d, t):
     """Blood goes up: puffy face, pressure."""
     a, b = SCENES[3]
     p = clamp((t - a) / max(0.001, b - a))
-    d.rectangle([0, 0, SW, SH], fill=(248, 236, 228))
-    for i in range(6):
-        d.line([P(0, 200 + i * 320), P(SC_W, 140 + i * 320)], fill=(240, 222, 214), width=L(26))
+    if F.REALISTIC:
+        F.backdrop(d, (0, 0, SC_W, GROUND), (128, 98, 136), (89, 72, 106), surface="wall")
+        F.backdrop(d, (0, GROUND, SC_W, SC_H), (82, 69, 99), (140, 120, 143), surface="concrete")
+        F.glow(d, (555, 1110), 910, 1080, (218, 131, 112), 123)
+    else:
+        d.rectangle([0, 0, SW, SH], fill=(248, 236, 228))
+        for i in range(6):
+            d.line([P(0, 200 + i * 320), P(SC_W, 140 + i * 320)], fill=(240, 222, 214), width=L(26))
     x, h = 760.0, 520.0
     pose = dict(front_leg=(-10, 14), back_leg=(10, 12), front_arm=(-40, 70), back_arm=(36, 66),
                 head=-4, mouth="flat", brow=8, eyes="open")
-    F.hero(d, x, GROUND, h, pose)
+    F.hero(d, x, GROUND, h, pose, ground=GROUND)
     # red cheeks and nose drawn on top of the face
     hx, hy = x, GROUND - h * 0.84
     kk = h / 300.0
@@ -258,7 +284,7 @@ def scene4(d, t):
     """Inner ear loses up."""
     a, b = SCENES[4]
     p = clamp((t - a) / max(0.001, b - a))
-    d.rectangle([0, 0, SW, SH], fill=(28, 34, 50))
+    F.backdrop(d, (0, 0, SC_W, SC_H), (28, 34, 50), (21, 15, 38), surface="space")
     for i in range(55):
         sx = (i * 211 + 40) % SC_W
         sy = (i * 173 + 30) % SC_H
@@ -306,12 +332,13 @@ def scene5(d, t):
     for (a0, a1, sgn) in ((186, 268, -1), (272, 354, 1)):
         pts = wedge(a0, a1, sgn * dx, dy, rot, jag=46)
         F.poly(d, pts + [(cx + sgn * 70 + sgn * dx, cy - r * 0.5 + dy)],
-               (74, 128, 96), INK, 7)
+               (74, 128, 96), INK, 7, finish="concrete", form="sphere")
         # crust on the inner edge
         inner = pts[:1] + [(cx + sgn * 70 + sgn * dx, cy - r * 0.5 + dy)] + pts[-1:]
-        F.poly(d, inner, (96, 74, 62), INK, 5)
+        F.poly(d, inner, (96, 74, 62), INK, 5, finish="concrete")
     # glowing core between the halves
     cr = 120 * (0.6 + 0.4 * split)
+    F.glow(d, (cx, cy - r * .52), cr * 3.9, cr * 4.4, (255, 124, 40), 188)
     for k in range(3):
         d.ellipse([P(cx - cr - k * 34, cy - r * 0.52 - cr - k * 30),
                    P(cx + cr + k * 34, cy - r * 0.52 + cr + k * 30)],
@@ -330,7 +357,7 @@ def scene5(d, t):
         px = cx - 420 + i * 140
         py = GROUND - 40 - off * (260 + i * 30)
         F.poly(d, [(px, py), (px + 70, py - 40), (px + 120, py + 30), (px + 30, py + 60)],
-               (96, 88, 80), INK, 5)
+               (96, 88, 80), INK, 5, finish="concrete")
     # the hero tumbles above it
     x, h = 700.0, 300.0
     pose = dict(front_leg=(-26, 40), back_leg=(20, 34), front_arm=(-140, -26), back_arm=(130, -20),
@@ -349,13 +376,16 @@ def scene6(d, t):
     x, h = 640.0, 380.0
     hover = 24 * math.sin(2 * math.pi * (t - a) / 3.4)
     # a large chunk of Earth under his feet
-    F.ellipse(d, (x, GROUND + 150), 620, 300, (74, 128, 96), INK, 8)
-    F.ellipse(d, (x, GROUND + 230), 600, 260, (96, 74, 62), None, 0)
+    F.ellipse(d, (x, GROUND + 150), 620, 300, (74, 128, 96), INK, 8, finish="concrete")
+    F.ellipse(d, (x, GROUND + 230), 600, 260, (96, 74, 62), None, 0, finish="concrete")
     d.arc([P(x - 620, GROUND - 150), P(x + 620, GROUND + 450)], 200, 340, fill=INK, width=L(8))
     # two anchors on the crust: a tree and a stone
     F.poly(d, [(x - 430, GROUND - 6), (x - 360, GROUND - 150), (x - 300, GROUND - 6)], (48, 104, 72), INK, 6)
-    d.rectangle([P(x - 340, GROUND - 30), P(x - 320, GROUND + 30)], fill=(92, 66, 48))
-    F.ellipse(d, (x + 430, GROUND + 10), 70, 44, (120, 112, 104), INK, 6)
+    if F.REALISTIC:
+        F.rrect(d, (x - 340, GROUND - 30, x - 320, GROUND + 30), 3, (92, 66, 48), finish="wood")
+    else:
+        d.rectangle([P(x - 340, GROUND - 30), P(x - 320, GROUND + 30)], fill=(92, 66, 48))
+    F.ellipse(d, (x + 430, GROUND + 10), 70, 44, (120, 112, 104), INK, 6, finish="concrete")
 
     # objects fall along lines pointing at the planet centre
     target = (x, GROUND + 150)
@@ -382,7 +412,7 @@ def scene6(d, t):
                     P(px1 + uy * 16 + ux * 12, py1 - ux * 16 + uy * 12)], fill=CORAL, width=L(7))
     pose = dict(front_leg=(-10, 12), back_leg=(10, 10), front_arm=(-140, -10), back_arm=(140, -14),
                 head=3 * math.sin(t * 2), mouth="smile", brow=0)
-    F.hero(d, x, GROUND - 40 + hover, h, pose)
+    F.hero(d, x, GROUND - 40 + hover, h, pose, ground=GROUND)
 
 
 SCENE_FN = [scene0, scene1, scene2, scene3, scene4, scene5, scene6]
@@ -468,10 +498,10 @@ def compose(t):
               base.cy - 18 * p + shake * math.cos(t * 39), base.z * (1 + 0.035 * p))
     x0, y0, vw, vh = cam.view()
     crop = scene.crop((int(x0 * U), int(y0 * U), int((x0 + vw) * U), int((y0 + vh) * U)))
-    frame = crop.resize((CW, CH), Image.LANCZOS).convert("RGBA")
+    frame = F.grade(crop.resize((CW, CH), Image.LANCZOS)).convert("RGBA")
     frame.alpha_composite(ui_layer(t))
     out = frame.convert("RGB").resize((W, H), Image.LANCZOS)
-    return F.grain(out, seed=(int(t * 6) % 4), amount=0.30)
+    return out if F.REALISTIC else F.grain(out, seed=(int(t * 6) % 4), amount=0.30)
 
 
 def frame_at(t):

@@ -23,6 +23,8 @@ def frame_at(t):
     a, b = F.SCENES[i]
     F.circle(d, (F.W * .48, F.H * .40), F.W * (.10 + .04 * F.ease_out((t - a) / (b - a))), F.CORAL)
     caption = F.caption(d, t, a, b, F.T[i]["line"])
+    if F.REALISTIC:
+        frame = F.grade(frame.convert("RGB")).convert("RGBA")
     if caption is not None:
         frame.alpha_composite(caption)
     return frame.convert("RGB").resize((F.W, F.H), Image.LANCZOS)
