@@ -387,7 +387,22 @@ class EpisodeTests(unittest.TestCase):
             original = a.read_bytes()
             self.assertNotEqual(original, b.read_bytes())
             stamp = a.stat().st_mtime_ns
+            card_path = work / "first" / "meta.json"
+            card_path.write_text(json.dumps({
+                "youtube_title": "Мой заголовок",
+                "reels_caption": "Моя подпись",
+                "ai_voice_checklist": {"confirmed": True, "note": "Проверено"},
+                "music_rights": {"confirmed": True},
+            }), encoding="utf-8")
             self.assertIn("frames 12/12, todo 0", build("first", voice_a))
+            card = json.loads(card_path.read_text(encoding="utf-8"))
+            self.assertEqual(card["youtube_title"], "Мой заголовок")
+            self.assertEqual(card["reels_caption"], "Моя подпись")
+            self.assertTrue(card["ai_voice_checklist"]["confirmed"])
+            self.assertEqual(card["ai_voice_checklist"]["note"], "Проверено")
+            self.assertTrue(card["music_rights"]["confirmed"])
+            self.assertIn("instagram", card["ai_voice_checklist"])
+            self.assertIn(PLAN["payoff"], card["youtube_description"])
             self.assertEqual(a.stat().st_mtime_ns, stamp)
             self.assertEqual(len(read_history(work / "history.jsonl")), 2)
             for entry in read_history(work / "history.jsonl"):

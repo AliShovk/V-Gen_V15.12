@@ -17,7 +17,7 @@ from episode_scaffold import scaffold
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import settings as S  # noqa: E402
-from episode_delivery import opening_hashes, preview_zones, publish_card  # noqa: E402
+from episode_delivery import merge_publish_card, opening_hashes, preview_zones, publish_card  # noqa: E402
 from product import resources  # noqa: E402
 from product.voices import normalize  # noqa: E402
 
@@ -202,7 +202,9 @@ def build_episode(args, episode, directory, history, plan, first_line):
     video = directory / cfg["paths"]["out"]
     hashes = opening_hashes(video)
     warn_composition(history, args.slug, hashes)
-    dump(directory / "meta.json", publish_card(plan, first_line, "recording" if args.voice_from else cfg["voice"]["engine"]))
+    card_path = directory / "meta.json"
+    provider = "recording" if args.voice_from else cfg["voice"]["engine"]
+    dump(card_path, merge_publish_card(card_path, publish_card(plan, first_line, provider)))
     append_plan(history, args.slug, {**plan, "start_mode": mode, "profile": profile},
                 first_line=first_line, opening_hashes=hashes)
     print(video)

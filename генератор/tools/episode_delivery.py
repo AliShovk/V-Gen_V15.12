@@ -1,4 +1,5 @@
 """Review artifacts for the exported video; no upload or network operations."""
+import json
 import subprocess
 
 from PIL import Image, ImageDraw
@@ -62,3 +63,22 @@ def publish_card(plan, first_line, provider):
             "confirmed": False,
         },
     }
+
+
+def fill_missing(existing, defaults):
+    for key, value in defaults.items():
+        if key not in existing:
+            existing[key] = value
+        elif isinstance(existing[key], dict) and isinstance(value, dict):
+            fill_missing(existing[key], value)
+    return existing
+
+
+def merge_publish_card(path, defaults):
+    try:
+        existing = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return defaults
+    if not isinstance(existing, dict):
+        raise ValueError(f"{path}: нужен JSON-объект")
+    return fill_missing(existing, defaults)
