@@ -269,12 +269,13 @@ class EpisodeTests(unittest.TestCase):
             directory = Path(tmp)
             frames = directory / "frames"
             frames.mkdir()
-            for i in range(5):
+            for i in range(15):
                 Image.new("RGB", (64, 112), "coral").save(frames / f"f{i:04d}.png")
             audio = directory / "mix.wav"
             with wave.open(str(audio), "wb") as wav:
                 wav.setparams((1, 2, 44100, 0, "NONE", "not compressed"))
-                wav.writeframes(b"\0\0" * 7350)
+                tone = [round(6000 * math.sin(2 * math.pi * 440 * i / 44100)) for i in range(22050)]
+                wav.writeframes(struct.pack(f"<{len(tone)}h", *tone))
             result = subprocess.run(
                 [sys.executable, ROOT / "tools/build.py", "--frames", frames, "--audio", audio,
                  "--no-cover", "--no-hook", "--out", "./hook.mp4"],
