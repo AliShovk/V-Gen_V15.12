@@ -81,4 +81,13 @@ def merge_publish_card(path, defaults):
         return defaults
     if not isinstance(existing, dict):
         raise ValueError(f"{path}: нужен JSON-объект")
-    return fill_missing(existing, defaults)
+    provider_changed = existing.get("voice_provider") != defaults["voice_provider"]
+    fill_missing(existing, defaults)
+    existing["voice_provider"] = defaults["voice_provider"]
+    checklist = existing["ai_voice_checklist"]
+    if not isinstance(checklist, dict):
+        checklist = existing["ai_voice_checklist"] = dict(defaults["ai_voice_checklist"])
+    checklist["synthetic_narration"] = defaults["ai_voice_checklist"]["synthetic_narration"]
+    if provider_changed:
+        checklist["confirmed"] = False
+    return existing

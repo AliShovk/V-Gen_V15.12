@@ -20,7 +20,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tools"), str(ROOT / "engine")]
 
 from episode import prepare_voice, settings_for_run
 from episode_audio import pcm, trim_edges, voice_margin
-from episode_delivery import publish_card
+from episode_delivery import merge_publish_card, publish_card
 from episode_history import append_plan, check_plan, load_plan, read_history, similarity, warn_composition, warn_phrase
 from engine.safe_zones import SAFE, caption_center, caption_width
 from make_voice import piper_line
@@ -95,6 +95,27 @@ class HistoryTests(unittest.TestCase):
 
 
 class OverlayTests(unittest.TestCase):
+    def test_voice_source_changes_reset_disclosure_without_discarding_edits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "meta.json"
+            previous = publish_card(PLAN, "Реплика", "recording")
+            previous["youtube_title"] = "Мой заголовок"
+            previous["music_rights"]["confirmed"] = True
+            previous["ai_voice_checklist"].update(confirmed=True, note="Моя заметка")
+            path.write_text(json.dumps(previous), encoding="utf-8")
+            updated = merge_publish_card(path, publish_card(PLAN, "Реплика", "piper"))
+            self.assertEqual(updated["voice_provider"], "piper")
+            self.assertTrue(updated["ai_voice_checklist"]["synthetic_narration"])
+            self.assertFalse(updated["ai_voice_checklist"]["confirmed"])
+            self.assertEqual(updated["ai_voice_checklist"]["note"], "Моя заметка")
+            self.assertTrue(updated["music_rights"]["confirmed"])
+            self.assertEqual(updated["youtube_title"], "Мой заголовок")
+            updated["ai_voice_checklist"].update(confirmed=True, synthetic_narration=False)
+            path.write_text(json.dumps(updated), encoding="utf-8")
+            rebuilt = merge_publish_card(path, publish_card(PLAN, "Реплика", "piper"))
+            self.assertTrue(rebuilt["ai_voice_checklist"]["synthetic_narration"])
+            self.assertTrue(rebuilt["ai_voice_checklist"]["confirmed"])
+
     def test_legacy_caption_coordinates_fit_both_safe_zones(self):
         width, height = 1080, 1920
         box_w = caption_width(width, 900)
@@ -410,6 +431,7 @@ class EpisodeTests(unittest.TestCase):
             card_path.write_text(json.dumps({
                 "youtube_title": "Мой заголовок",
                 "reels_caption": "Моя подпись",
+                "voice_provider": "recording",
                 "ai_voice_checklist": {"confirmed": True, "note": "Проверено"},
                 "music_rights": {"confirmed": True},
             }), encoding="utf-8")
