@@ -180,6 +180,10 @@ def build_episode(args, episode, directory, history, plan, first_line):
         cfg["voice"]["engine"] = args.voice_engine
     if args.azure_region is not None:
         cfg["voice"]["region"] = args.azure_region
+    if not args.preview:
+        card_path = directory / "meta.json"
+        provider = "recording" if args.voice_from else cfg["voice"]["engine"]
+        card = merge_publish_card(card_path, publish_card(plan, first_line, provider))
     if not args.voice_from and cfg["voice"]["engine"] == "piper" and not cfg["voice"]["piper_model"]:
         binary, model = resources.piper()
         cfg["voice"].update(piper_bin=binary, piper_model=str(model))
@@ -202,9 +206,7 @@ def build_episode(args, episode, directory, history, plan, first_line):
     video = directory / cfg["paths"]["out"]
     hashes = opening_hashes(video)
     warn_composition(history, args.slug, hashes)
-    card_path = directory / "meta.json"
-    provider = "recording" if args.voice_from else cfg["voice"]["engine"]
-    dump(card_path, merge_publish_card(card_path, publish_card(plan, first_line, provider)))
+    dump(card_path, card)
     append_plan(history, args.slug, {**plan, "start_mode": mode, "profile": profile},
                 first_line=first_line, opening_hashes=hashes)
     print(video)

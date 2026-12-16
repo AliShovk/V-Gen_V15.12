@@ -479,6 +479,18 @@ class EpisodeTests(unittest.TestCase):
             self.assertEqual(video["duration"], audio["duration"])
             self.assertFalse((movie.parent / "hook.mp4").exists())
 
+            old_stamp = movie.stat().st_mtime_ns
+            history = work / "history.jsonl"
+            old_history = history.read_bytes()
+            card_path.write_text('{"youtube_title":', encoding="utf-8")
+            broken = invocation("build", "first", "--settings", str(config),
+                                "--voice-from", str(voice_a), check=False)
+            self.assertNotEqual(broken.returncode, 0, broken.stdout)
+            self.assertEqual(movie.stat().st_mtime_ns, old_stamp, "replaced MP4 despite invalid card")
+            self.assertEqual(history.read_bytes(), old_history)
+            self.assertEqual(card_path.read_text(encoding="utf-8"), '{"youtube_title":')
+            self.assertIn("meta.json", broken.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -79,6 +79,8 @@ def merge_publish_card(path, defaults):
         existing = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return defaults
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ValueError(f"{path}: некорректный JSON ({exc})") from exc
     if not isinstance(existing, dict):
         raise ValueError(f"{path}: нужен JSON-объект")
     provider_changed = existing.get("voice_provider") != defaults["voice_provider"]
