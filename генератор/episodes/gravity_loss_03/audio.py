@@ -1,5 +1,4 @@
 """Music, SFX and the mixed soundtrack for the gravity-loss episode."""
-import json
 import math
 import os
 import sys
@@ -12,19 +11,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 import settings as S  # noqa: E402
+from engine.flat2d import DUR, SPEECH_END, T  # noqa: E402
 
 SR = 44100
-VOICE_DIR = S.get("paths.voice_dir", "voice")
-LINES = json.load(open(os.path.join(VOICE_DIR, "lines.json"), encoding="utf-8"))
-GAP = float(S.get("timeline.gap", 0.2))
 BPM = float(S.get("audio.bpm", 96))
 
-starts, t = [], 0.35
-for ln in LINES:
-    starts.append(t)
-    t += ln["dur"] + GAP
-SPEECH_END = starts[-1] + LINES[-1]["dur"]
-DUR = max(float(S.get("timeline.min_duration", 25.0)), SPEECH_END + float(S.get("timeline.tail", 1.4)))
+starts = [line["start"] for line in T]
 N = int(DUR * SR)
 BEAT = 60.0 / BPM
 BAR = 4 * BEAT
@@ -169,7 +161,7 @@ for bar in range(nbar):
 add(sfx, click(0.8), 0.05)
 add(sfx, sweep(0.5, 400, 5000, 0.35), 0.05)
 # the switch flips off
-off_t = starts[0] + (LINES[0]["dur"] * 0.35)
+off_t = starts[0] + (T[0]["end"] - starts[0]) * 0.35
 add(sfx, click(1.0), off_t)
 add(sfx, kick(0.5, 0.2), off_t)
 # everything starts to float: rising shimmer
@@ -206,7 +198,7 @@ def rms(x):
 
 
 voice = np.zeros(N, np.float32)
-for ln, st in zip(LINES, starts):
+for ln, st in zip(T, starts):
     w = wave.open(ln["file"], "rb")
     a = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32) / 32768.0
     if w.getnchannels() == 2:
@@ -222,8 +214,9 @@ mix = music * music_g + sfx * sfx_g + voice * voice_g
 mix = np.tanh(mix * 1.15) * 0.93
 fi = int(0.06 * SR)
 mix[:fi] *= np.linspace(0, 1, fi)
-fo = int(0.5 * SR)
-mix[-fo:] *= np.linspace(1, 0, fo)
+fo = min(int(0.5 * SR), N - math.ceil(SPEECH_END * SR))
+if fo > 0:
+    mix[-fo:] *= np.linspace(1, 0, fo)
 st = np.stack([mix, np.concatenate([np.zeros(160, np.float32), mix[:-160]]) * 0.99], axis=1)
 pcm = (np.clip(st, -1, 1) * 32767).astype("<i2")
 out_wav = S.get("paths.audio", "audio/mix.wav")

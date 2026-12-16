@@ -10,12 +10,14 @@ import sys
 import wave
 from pathlib import Path, PureWindowsPath
 
-from episode_history import append_plan, check_plan, load_plan
+from episode_audio import review_mix, trim_edges
+from episode_history import PROFILES, START_MODES, append_plan, check_plan, load_plan, warn_composition, warn_phrase
 from episode_scaffold import scaffold
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import settings as S  # noqa: E402
+from episode_delivery import merge_publish_card, opening_hashes, preview_zones, publish_card  # noqa: E402
 from product import resources  # noqa: E402
 from product.voices import normalize  # noqa: E402
 
@@ -99,13 +101,19 @@ def asset_stamp(path):
     return os.path.realpath(path), info.st_size, info.st_mtime_ns
 
 
+def read_lines(episode):
+    return [line.strip() for line in (episode / "lines.txt").read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
 def prepare_voice(episode, directory, cfg, source, env):
     lines_file = episode / "lines.txt"
-    lines = [line.strip() for line in lines_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    lines = read_lines(episode)
     if not lines:
         raise ValueError(f"{lines_file}: добавьте реплики")
     voice_dir = directory / "voice"
     stamp = voice_dir / "inputs.json"
+    leading = cfg.get("timeline", {}).get("trim_lead", False)
+    trailing = cfg.get("timeline", {}).get("trim_tail", False)
     if source:
         if source == voice_dir or source.is_relative_to(voice_dir):
             raise ValueError("--voice-from должен быть вне рабочего каталога voice")
@@ -120,6 +128,8 @@ def prepare_voice(episode, directory, cfg, source, env):
         if cfg["voice"]["engine"] == "piper":
             model = cfg["voice"]["piper_model"]
             signature.extend((asset_stamp(model), asset_stamp(f"{model}.json")))
+    if leading or trailing:
+        signature.extend((leading, trailing, hashlib.sha256((ROOT / "tools/episode_audio.py").read_bytes()).hexdigest()))
     signature = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()
     try:
         if json.loads(stamp.read_text(encoding="utf-8")) == signature:
@@ -137,19 +147,43 @@ def prepare_voice(episode, directory, cfg, source, env):
         import_voice(source, directory, lines)
     else:
         run(ROOT / "tools/make_voice.py", lines_file, directory=directory, env=env)
+    if leading or trailing:
+        metadata = voice_dir / "lines.json"
+        meta = json.loads(metadata.read_text(encoding="utf-8"))
+        indexes = ([0] if leading else []) + ([len(meta) - 1] if trailing else [])
+        for i in sorted(set(indexes)):
+            duration = trim_edges(directory / meta[i]["file"], leading=leading and i == 0,
+                                  trailing=trailing and i == len(meta) - 1)
+            if duration is not None:
+                meta[i]["dur"] = duration
+        dump(metadata, meta)
     dump(stamp, signature)
 
 
-def build_episode(args, episode, directory, history, plan):
+def build_episode(args, episode, directory, history, plan, first_line):
     scenes = sorted(episode.glob("ep_*.py"))
     if len(scenes) != 1 or not (episode / "audio.py").is_file():
         raise ValueError(f"{episode}: нужны ровно один ep_*.py и audio.py")
     directory.mkdir(parents=True, exist_ok=True)
     cfg = settings_for_run(args.settings)
+    mode = args.start_mode or plan.get("start_mode", "preroll")
+    profile = args.profile or plan.get("profile", "standard")
+    cfg["preview"]["hook"] = mode == "preroll" and (args.start_mode is not None or cfg["preview"]["hook"])
+    if args.start_mode == "preroll":
+        cfg["preview"]["enabled"] = True
+    if mode == "cold":
+        cfg["preview"]["embed_cover"] = False
+    cfg["timeline"].update(start=0.05 if mode == "cold" else 0.35, trim_lead=mode == "cold")
+    if profile == "short":
+        cfg["timeline"].update(min_duration=0, tail=0.18, trim_tail=True)
     if args.voice_engine:
         cfg["voice"]["engine"] = args.voice_engine
     if args.azure_region is not None:
         cfg["voice"]["region"] = args.azure_region
+    if not args.preview:
+        card_path = directory / "meta.json"
+        provider = "recording" if args.voice_from else cfg["voice"]["engine"]
+        card = merge_publish_card(card_path, publish_card(plan, first_line, provider))
     if not args.voice_from and cfg["voice"]["engine"] == "piper" and not cfg["voice"]["piper_model"]:
         binary, model = resources.piper()
         cfg["voice"].update(piper_bin=binary, piper_model=str(model))
@@ -159,13 +193,23 @@ def build_episode(args, episode, directory, history, plan):
     prepare_voice(episode, directory, cfg, args.voice_from, env)
     if args.preview:
         run(scenes[0], "--preview", directory=directory, env=env)
+        preview_zones(directory / "preview")
         print(directory / "preview")
         return
     run(episode / "audio.py", directory=directory, env=env)
+    try:
+        review_mix(directory, cfg, json.loads((directory / "voice/lines.json").read_text(encoding="utf-8")))
+    except (OSError, ValueError, EOFError, wave.Error) as exc:
+        print(f"audio: не удалось оценить разборчивость ({exc}); проверьте микс на слух", flush=True)
     run(scenes[0], "--render", directory=directory, env=env)
     run(ROOT / "tools/build.py", "--episode", episode, directory=directory, env=env)
-    append_plan(history, args.slug, plan)
-    print(directory / cfg["paths"]["out"])
+    video = directory / cfg["paths"]["out"]
+    hashes = opening_hashes(video)
+    warn_composition(history, args.slug, hashes)
+    dump(card_path, card)
+    append_plan(history, args.slug, {**plan, "start_mode": mode, "profile": profile},
+                first_line=first_line, opening_hashes=hashes)
+    print(video)
 
 
 def main():
@@ -184,6 +228,8 @@ def main():
             sub.add_argument("--voice-engine", choices=("piper", "azure"))
             sub.add_argument("--azure-region")
             sub.add_argument("--preview", action="store_true")
+            sub.add_argument("--start-mode", choices=START_MODES)
+            sub.add_argument("--profile", choices=PROFILES)
     args = cli.parse_args()
     try:
         if args.command == "doctor":
@@ -199,9 +245,14 @@ def main():
         history = args.work_root / "history.jsonl"
         plan = load_plan(episode / "plan.json")
         check_plan(history, args.slug, plan, args.allow_similar)
+        lines = read_lines(episode) if args.command == "build" or (episode / "lines.txt").is_file() else []
+        if lines:
+            warn_phrase(history, args.slug, lines[0])
         if args.command == "build":
+            if not lines:
+                raise ValueError(f"{episode / 'lines.txt'}: добавьте реплики")
             resources.bundled_path()
-            build_episode(args, episode, args.work_root / args.slug, history, plan)
+            build_episode(args, episode, args.work_root / args.slug, history, plan, lines[0])
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         cli.exit(1, f"V-Gen: {exc}\n")
 

@@ -18,7 +18,9 @@ def frame_at(t):
     frame = Image.new("RGBA", (F.CW, F.CH), F.CREAM)
     d = ImageDraw.Draw(frame)
     i = next((i for i, (a, b) in enumerate(F.SCENES) if a <= t < b), 0)
-    caption = F.caption(d, t, *F.SCENES[i], F.T[i]["line"], y=1380)
+    a, b = F.SCENES[i]
+    F.circle(d, (F.W * .48, F.H * .40), F.W * (.10 + .04 * F.ease_out((t - a) / (b - a))), F.CORAL)
+    caption = F.caption(d, t, a, b, F.T[i]["line"])
     if caption is not None:
         frame.alpha_composite(caption)
     return frame.convert("RGB").resize((F.W, F.H), Image.LANCZOS)
@@ -31,6 +33,7 @@ def _work(job):
 if __name__ == "__main__":
     if "--preview" in sys.argv:
         Path("preview").mkdir(exist_ok=True)
+        frame_at(0).save("preview/opening.png")
         for i, (start, end) in enumerate(F.SCENES):
             frame_at((start + end) / 2).save(f"preview/scene_{i:02d}.png")
     elif "--render" in sys.argv:
@@ -74,7 +77,8 @@ def scaffold(path):
     files = {
         "lines.txt": "",
         "plan.json": json.dumps({"hook": "", "hook_type": "", "scenes": [], "character": "",
-                                 "location": "", "visual_devices": [], "music": ""}, indent=2) + "\n",
+                                 "location": "", "visual_devices": [], "music": "", "payoff": "",
+                                 "start_mode": "cold", "profile": "short"}, indent=2) + "\n",
         "preview.json": "{}\n",
         f"ep_{path.name}.py": SCENE,
         "audio.py": AUDIO,

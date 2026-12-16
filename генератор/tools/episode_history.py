@@ -6,13 +6,15 @@ from difflib import SequenceMatcher
 TEXT = ("hook", "hook_type", "character", "location", "music")
 LISTS = ("scenes", "visual_devices")
 RECENT = 12
+START_MODES = ("cold", "preroll")
+PROFILES = ("short", "standard")
 
 
 def load_plan(path):
     plan = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(plan, dict):
         raise ValueError(f"{path}: нужен JSON-объект")
-    for field in TEXT:
+    for field in (*TEXT, "payoff"):
         value = plan.get(field)
         if not isinstance(value, str) or not value.strip() or len(value) > 180:
             raise ValueError(f"{path}: {field} — непустая строка до 180 символов")
@@ -21,7 +23,15 @@ def load_plan(path):
         if not isinstance(value, list) or not 1 <= len(value) <= 20 or not all(
                 isinstance(item, str) and item.strip() and len(item) <= 60 for item in value):
             raise ValueError(f"{path}: {field} — список из 1–20 коротких тегов")
-    return {field: plan[field] for field in (*TEXT, *LISTS)}
+    result = {field: plan[field] for field in (*TEXT, *LISTS, "payoff")}
+    for field, choices in (("start_mode", START_MODES), ("profile", PROFILES)):
+        if field in plan:
+            if plan[field] not in choices:
+                raise ValueError(f"{path}: {field} — {' / '.join(choices)}")
+            result[field] = plan[field]
+    if norm(result["payoff"]) == norm(result["hook"]) or not norm(result["payoff"]):
+        raise ValueError(f"{path}: payoff — сформулируйте конкретный ответ или результат, не повторяя хук")
+    return result
 
 
 def read_history(path):
@@ -59,8 +69,12 @@ def similarity(a, b):
             + 0.20 * devices + 0.05 * match("music"))
 
 
+def recent_entries(path, slug):
+    return [entry for entry in read_history(path) if entry["slug"] != slug][-RECENT:]
+
+
 def check_plan(path, slug, plan, allow_similar=False):
-    entries = [entry for entry in read_history(path) if entry["slug"] != slug][-RECENT:]
+    entries = recent_entries(path, slug)
     if not entries:
         print("similarity: нет предыдущих выпусков", flush=True)
         return
@@ -73,8 +87,27 @@ def check_plan(path, slug, plan, allow_similar=False):
     print(status, flush=True)
 
 
-def append_plan(path, slug, plan):
-    record = {"slug": slug, **plan}
+def warn_phrase(path, slug, line):
+    words = norm(line).split()
+    if not words:
+        return
+    for entry in reversed(recent_entries(path, slug)):
+        if norm(entry.get("first_line", "")).split()[:1] == words[:1]:
+            print(f"opening: повтор первого слова «{words[0]}» — {entry['slug']}", flush=True)
+            return
+
+
+def warn_composition(path, slug, hashes):
+    for entry in reversed(recent_entries(path, slug)):
+        pairs = list(zip(hashes, entry.get("opening_hashes", [])))
+        if len(pairs) >= 2 and sum((int(a, 16) ^ int(b, 16)).bit_count() <= 8
+                                   for a, b in pairs) * 4 >= len(pairs) * 3:
+            print(f"opening: похожая композиция первых кадров — {entry['slug']}", flush=True)
+            return
+
+
+def append_plan(path, slug, plan, **observed):
+    record = {"slug": slug, **plan, **observed}
     if record in read_history(path):
         return
     path.parent.mkdir(parents=True, exist_ok=True)
