@@ -162,7 +162,8 @@ def prepare_voice(episode, directory, cfg, source, env):
 
 def build_episode(args, episode, directory, history, plan, first_line):
     scenes = sorted(episode.glob("ep_*.py"))
-    if len(scenes) != 1 or not (episode / "audio.py").is_file():
+    audio_script = episode / "audio.py"
+    if len(scenes) != 1 or not audio_script.is_file():
         raise ValueError(f"{episode}: нужны ровно один ep_*.py и audio.py")
     directory.mkdir(parents=True, exist_ok=True)
     cfg = settings_for_run(args.settings)
@@ -183,7 +184,10 @@ def build_episode(args, episode, directory, history, plan, first_line):
     if not args.preview:
         card_path = directory / "meta.json"
         provider = "recording" if args.voice_from else cfg["voice"]["engine"]
-        card = merge_publish_card(card_path, publish_card(plan, first_line, provider))
+        soundtrack = {key: cfg["audio"][key] for key in ("bpm", "music_rms", "sfx_rms")}
+        signature = hashlib.sha256(audio_script.read_bytes() + b"\0"
+                                   + json.dumps(soundtrack, sort_keys=True).encode()).hexdigest()
+        card = merge_publish_card(card_path, publish_card(plan, first_line, provider, audio_signature=signature))
     if not args.voice_from and cfg["voice"]["engine"] == "piper" and not cfg["voice"]["piper_model"]:
         binary, model = resources.piper()
         cfg["voice"].update(piper_bin=binary, piper_model=str(model))
@@ -196,7 +200,7 @@ def build_episode(args, episode, directory, history, plan, first_line):
         preview_zones(directory / "preview")
         print(directory / "preview")
         return
-    run(episode / "audio.py", directory=directory, env=env)
+    run(audio_script, directory=directory, env=env)
     try:
         review_mix(directory, cfg, json.loads((directory / "voice/lines.json").read_text(encoding="utf-8")))
     except (OSError, ValueError, EOFError, wave.Error) as exc:

@@ -41,9 +41,9 @@ def preview_zones(directory):
             Image.alpha_composite(image, overlay).convert("RGB").save(output / f"{frame.stem}-{platform}.png")
 
 
-def publish_card(plan, first_line, provider):
+def publish_card(plan, first_line, provider, *, audio_signature=None):
     synthetic = provider in ("piper", "azure", "edge")
-    return {
+    card = {
         "youtube_title": plan["hook"][:100].rstrip(),
         "youtube_description": f"{first_line}\n\n{plan['payoff']}",
         "reels_caption": f"{first_line}\n\n{plan['payoff']}",
@@ -63,6 +63,9 @@ def publish_card(plan, first_line, provider):
             "confirmed": False,
         },
     }
+    if audio_signature is not None:
+        card["music_rights"]["audio_signature"] = audio_signature
+    return card
 
 
 def fill_missing(existing, defaults):
@@ -84,6 +87,12 @@ def merge_publish_card(path, defaults):
     if not isinstance(existing, dict):
         raise ValueError(f"{path}: нужен JSON-объект")
     provider_changed = existing.get("voice_provider") != defaults["voice_provider"]
+    music = existing.get("music_rights")
+    music_defaults = defaults["music_rights"]
+    music_fields = tuple(key for key in ("plan", "audio_signature") if key in music_defaults)
+    music_changed = isinstance(music, dict) and any(
+        key in music and music[key] != music_defaults[key] for key in music_fields
+    )
     fill_missing(existing, defaults)
     existing["voice_provider"] = defaults["voice_provider"]
     checklist = existing["ai_voice_checklist"]
@@ -92,4 +101,11 @@ def merge_publish_card(path, defaults):
     checklist["synthetic_narration"] = defaults["ai_voice_checklist"]["synthetic_narration"]
     if provider_changed:
         checklist["confirmed"] = False
+    music = existing["music_rights"]
+    if not isinstance(music, dict):
+        music = existing["music_rights"] = dict(music_defaults)
+    for key in music_fields:
+        music[key] = music_defaults[key]
+    if music_changed:
+        music["confirmed"] = False
     return existing
