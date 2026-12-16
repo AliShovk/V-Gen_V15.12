@@ -1,3 +1,4 @@
+import io
 import json
 import math
 import os
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import unittest
 import wave
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -17,21 +19,53 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools"), str(ROOT / "engine")]
 
 from episode import prepare_voice, settings_for_run
-from episode_history import append_plan, check_plan, read_history, similarity
+from episode_audio import pcm, trim_edges, voice_margin
+from episode_delivery import publish_card
+from episode_history import append_plan, check_plan, load_plan, read_history, similarity, warn_composition, warn_phrase
+from engine.safe_zones import SAFE, caption_center, caption_width
 from make_voice import piper_line
 from preview_hook import R, _composite_overlay
 
 PLAN = {
     "hook": "Куда исчез свет?", "hook_type": "вопрос", "scenes": ["сравнение", "ответ"],
     "character": "кошка", "location": "ночной город", "visual_devices": ["силуэт"], "music": "джаз",
+    "payoff": "Свет скрывает тень от облака.",
 }
 OTHER = {
     "hook": "Три секунды до старта.", "hook_type": "отсчёт", "scenes": ["старт", "поворот"],
     "character": "робот", "location": "орбита", "visual_devices": ["панорама"], "music": "эмбиент",
+    "payoff": "Поворот двигателя меняет орбиту.",
 }
 
 
 class HistoryTests(unittest.TestCase):
+    def test_payoff_must_answer_not_repeat_the_hook(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "plan.json"
+            for invalid in ("", "...", PLAN["hook"].upper()):
+                path.write_text(json.dumps(dict(PLAN, payoff=invalid)), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "payoff"):
+                    load_plan(path)
+            path.write_text(json.dumps(PLAN), encoding="utf-8")
+            self.assertEqual(load_plan(path)["payoff"], PLAN["payoff"])
+
+    def test_observed_opening_repeats_warn_without_changing_the_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            history = Path(tmp) / "history.jsonl"
+            hashes = ["8123456789abcdef", "0123456789abcdef"]
+            append_plan(history, "old_format", OTHER)
+            append_plan(history, "recent", PLAN, first_line="Представь лес.", opening_hashes=hashes)
+            with redirect_stdout(io.StringIO()) as stdout:
+                warn_phrase(history, "next", "  ПРЕДСТАВЬ стены")
+                warn_composition(history, "next", ["8123456789abcdee", hashes[1]])
+                check_plan(history, "next", dict(OTHER, hook="Солнце взошло."), allow_similar=True)
+            self.assertIn("повтор первого слова", stdout.getvalue())
+            self.assertIn("похожая композиция", stdout.getvalue())
+            with redirect_stdout(io.StringIO()) as stdout:
+                warn_composition(history, "next", ["7edcba9876543210", "fedcba9876543210"])
+                warn_phrase(history, "recent", "Представь лес.")
+            self.assertEqual(stdout.getvalue(), "")
+
     def test_scene_similarity_blocks_in_either_build_order(self):
         first = dict(PLAN, scenes=list("tide"))
         second = dict(PLAN, scenes=list("diet"))
@@ -61,6 +95,24 @@ class HistoryTests(unittest.TestCase):
 
 
 class OverlayTests(unittest.TestCase):
+    def test_legacy_caption_coordinates_fit_both_safe_zones(self):
+        width, height = 1080, 1920
+        box_w = caption_width(width, 900)
+        box_h = 250
+        x, y = caption_center(width, height, 1692, box_h)
+        self.assertLess(y, 1692)
+        self.assertGreaterEqual(x - box_w / 2, SAFE[0] * width)
+        self.assertLessEqual(x + box_w / 2, SAFE[2] * width)
+        self.assertLessEqual(y + box_h / 2, SAFE[3] * height)
+
+    def test_publish_card_marks_tts_but_does_not_certify_rights(self):
+        card = publish_card(PLAN, "Настоящая первая реплика.", "piper")
+        self.assertTrue(card["ai_voice_checklist"]["synthetic_narration"])
+        self.assertFalse(card["music_rights"]["confirmed"])
+        self.assertIn(PLAN["payoff"], card["reels_caption"])
+        self.assertIn("Настоящая первая реплика.", card["youtube_description"])
+        self.assertIsNone(publish_card(OTHER, "Запись", "recording")["ai_voice_checklist"]["synthetic_narration"])
+
     def test_cropped_lanczos_matches_full_frame(self):
         size = (83, 59)
         for box in ((0, 7, 34, 50), (31, 31, 65, 67), (128, 105, 165, 117)):
@@ -191,6 +243,23 @@ class VoiceCacheTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
 class EpisodeTests(unittest.TestCase):
+    def test_trim_silence_and_detect_music_masking(self):
+        import numpy as np
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "line.wav"
+            tone = (6000 * np.sin(np.arange(8820) / 13)).astype("<i2")
+            silence = np.zeros(4410, dtype="<i2")
+            with wave.open(str(path), "wb") as audio:
+                audio.setparams((1, 2, 44100, 0, "NONE", "not compressed"))
+                audio.writeframes(np.concatenate((silence, tone, silence)).tobytes())
+            self.assertAlmostEqual(trim_edges(path, leading=True, trailing=True), .26)
+            source = pcm(path)
+            self.assertEqual(source.shape[0], 11466)
+            music = (7500 * np.cos(np.arange(len(source)) / 21)).astype("<i2")[:, None]
+            self.assertGreater(voice_margin(source, source), 12)
+            self.assertLess(voice_margin(source, source + music), 12)
+
     def test_piper_normalizes_model_sample_rate(self):
         run = subprocess.run
 
@@ -277,6 +346,7 @@ class EpisodeTests(unittest.TestCase):
 
             invocation("build", "first", "--preview", "--voice-from", str(voice_a))
             preview = work / "first" / "preview" / "scene_00.png"
+            self.assertTrue((preview.parent / "safe-zones/scene_00-reels.png").is_file())
             with Image.open(preview) as frame:
                 self.assertGreater(len(frame.getcolors(1 << 16)), 1)
 
@@ -292,6 +362,9 @@ class EpisodeTests(unittest.TestCase):
             self.assertIn("frames 12/12, todo 0", build("first", voice_a))
             self.assertEqual(a.stat().st_mtime_ns, stamp)
             self.assertEqual(len(read_history(work / "history.jsonl")), 2)
+            for entry in read_history(work / "history.jsonl"):
+                self.assertEqual(entry["first_line"], entry["hook"])
+                self.assertGreaterEqual(len(entry["opening_hashes"]), 2)
             self.assertEqual(len((work / "history.jsonl").read_text(encoding="utf-8").splitlines()), 2)
 
             movie = work / "first" / "out.mp4"
@@ -313,6 +386,14 @@ class EpisodeTests(unittest.TestCase):
             self.assertNotEqual(blocked.returncode, 0)
             self.assertIn("план слишком похож", blocked.stdout)
             self.assertFalse((work / "duplicate").exists())
+
+            invocation("build", "first", "--settings", str(config), "--voice-from", str(voice_a),
+                       "--start-mode", "cold", "--profile", "short")
+            result = subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-of", "json", movie])
+            video, audio = json.loads(result)["streams"]
+            self.assertEqual(video["nb_frames"], "5")
+            self.assertEqual(video["duration"], audio["duration"])
+            self.assertFalse((movie.parent / "hook.mp4").exists())
 
 
 if __name__ == "__main__":
