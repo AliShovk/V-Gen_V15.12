@@ -472,13 +472,15 @@ class EpisodeTests(unittest.TestCase):
             self.assertIn("план слишком похож", blocked.stdout)
             self.assertFalse((work / "duplicate").exists())
 
+            hook = movie.parent / "hook.mp4"
+            previous_hook = hook.read_bytes()
             invocation("build", "first", "--settings", str(config), "--voice-from", str(voice_a),
                        "--start-mode", "cold", "--profile", "short")
             result = subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-of", "json", movie])
             video, audio = json.loads(result)["streams"]
             self.assertEqual(video["nb_frames"], "5")
             self.assertEqual(video["duration"], audio["duration"])
-            self.assertFalse((movie.parent / "hook.mp4").exists())
+            self.assertEqual(hook.read_bytes(), previous_hook)
 
             old_stamp = movie.stat().st_mtime_ns
             history = work / "history.jsonl"
