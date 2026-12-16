@@ -98,24 +98,13 @@ Authoring pitfalls that each cost a re-render:
 - Build silhouettes apex-first in one pass (base → shoulder → peak → shoulder → base); reusing the peak x for both shoulders self-intersects the polygon and renders as folded paper.
 - QA stills at **scene mid-points** (`start + 0.5*duration`), never at nominal boundaries — boundaries land in the pad tail and report false "empty frame".
 
-## 6c. Vgen pipeline — engineering episodes with a fact gate (45–60 s, 1080x1920)
+## 6c. Local V-Gen — engineering episodes
 
-Repo `C:\Users\Ali PC\Vgen_041126`, run with the MoneyPrinterTurbo venv python:
-
-```bash
-python -m vgen.pipeline episodes/<slug>/project.json --out out
-python -m vgen.pipeline episodes/<slug>/project.json --factcheck-only   # gate only
-```
-
-Eight stages: research → engineering → script → **fact check (hard gate)** → voice → storyboard → animation → sfx/encode. Artifacts land in `out/<slug>/`: `research.md`, `engineering.md`, `script.md`, `storyboard.json`, `factcheck.json`, `voice.wav`, `subtitles.srt`, `words.json`, `assets/frames/`, `final.mp4`. Full episode JSON template: `references/vgen-episode-schema.md`.
-
-- **Fill every project field before the first run.** Stages read keys one at a time, so each missing key costs a separate full run (`title` → `sources` → `engineering.details` → `scenes[].objects` → `timeline`). One pass over the schema replaces five failed runs.
-- **Voice is cached per episode** (`voice.mp3` + `marks.json`). Changing anchors, captions or a renderer reuses the audio — re-renders cost frames only, never new TTS.
-- **Render in a background process and poll.** 45 s at 30 fps is ~1370 frames ≈ 9–10 min; a foreground `terminal` call hits its timeout and leaves a truncated log. Use `background=true, notify_on_complete=true`, then poll the log.
-- **A topic = one renderer file + one episode JSON.** `renderer` selects `vgen/renderers/<name>.py`, which must expose `render(scene_name, t, ctx)` returning a PIL image; `ctx` carries `scene_t`, `scene_dur`, `total`, `caption_text`, `caption_hl`. Do not touch `animation.py` to add a topic — keep it generic (`project.get("timeline") or {}`, and guard optional anchors).
-- **Never rewrite a shared module by index slicing.** Replacing `s[start:end]` in `vgen/stages.py` silently deleted the stage writers and every later run died with `AttributeError: module has no attribute 'write_research'`. Patch exact strings (the `patch` tool), then confirm the module still exports what the pipeline calls: `python -c "import vgen.stages as s; print([n for n in dir(s) if not n.startswith('_')])"`.
-- **Russian numerals in the fact gate.** Compounds must resolve to one number («восемьсот двадцать восемь» → 828). Two traps: hyphenated ranges («шести-восьми», «десять-двадцать») get summed into 14/30 unless the parser flushes on `-`; and decimals must normalise identically on both sides (`1,5` vs `1.5`), or a fully sourced number is reported as unsupported. Read `factcheck.json` → `unsupported` before rendering; the gate stops the pipeline otherwise.
-- **`caption_style: "highlight"`** builds captions from the Edge marks in chunks of ≤4 narration words, painting `keywords` lime. Break chunks only at `. , ! ?` — breaking on an em dash leaves captions ending in «—», which reads as truncated.
+Follow [AGENTS.md](../../AGENTS.md) and the [local build workflow](../vgen-video/SKILL.md).
+Verify claims and numbers before narration; the engine does not fact-check.
+Write a fresh plan and run the similarity check before TTS. Use `lines.txt` for
+narration and Pillow scene code for animation. Preview at the real narration
+timings before building `генератор/out/<slug>/out.mp4`.
 
 ### Making a machine cutaway readable
 

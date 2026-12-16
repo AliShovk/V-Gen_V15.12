@@ -15,6 +15,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import settings as S  # noqa: E402
+from engine.safe_zones import caption_center, caption_width  # noqa: E402
 
 CFG = S.CFG
 W = int(S.get("video.width", 1080))
@@ -37,8 +38,8 @@ BLUE = tuple(S.rgb("blue") or (127, 200, 232))
 SAND = tuple(S.rgb("sand") or (232, 199, 143))
 GREEN = tuple(S.rgb("green") or (58, 122, 92))
 
-FONT_B = S.get("fonts.bold", "C:/Windows/Fonts/segoeuib.ttf")
-FONT_R = S.get("fonts.regular", "C:/Windows/Fonts/segoeui.ttf")
+FONT_B = S.get("fonts.bold")
+FONT_R = S.get("fonts.regular")
 _fonts = {}
 
 
@@ -389,17 +390,19 @@ def caption(d, t, t0, t1, text, hl=(), y=1560, w=880):
     fnt = font(52)
     tmp = Image.new("RGBA", (CW, CH), (0, 0, 0, 0))
     td = ImageDraw.Draw(tmp)
+    w = caption_width(W, w)
     lines = wrap(td, text, fnt, w - 70)
     lh = 66
     h = lh * len(lines) + 52
-    x0 = (W - w) / 2
+    cx, y = caption_center(W, H, y, h)
+    x0 = cx - w / 2
     pop = 0.97 + 0.03 * ease_out((t - t0) / 0.18)
     lay = Image.new("RGBA", (CW, CH), (0, 0, 0, 0))
     ld = ImageDraw.Draw(lay)
     plate(ld, (x0, y - h / 2, x0 + w, y + h / 2), r=30, fill=(255, 249, 238), bw=6)
     for i, ln in enumerate(lines):
         yy = y - h / 2 + 26 + lh * i + lh / 2
-        ld.text(P(W / 2, yy), ln, font=fnt, fill=(*INK, 255), anchor="mm")
+        ld.text(P(cx, yy), ln, font=fnt, fill=(*INK, 255), anchor="mm")
     if a < 1:
         al = lay.split()[3].point(lambda v: int(v * a))
         lay.putalpha(al)
@@ -440,7 +443,7 @@ LINES_PATH = os.path.join(VOICE_DIR, "lines.json")
 LINES = json.load(open(LINES_PATH, encoding="utf-8"))
 GAP = float(S.get("timeline.gap", 0.26))
 T = []
-_t = 0.35
+_t = float(S.get("timeline.start", 0.35))
 for i, ln in enumerate(LINES):
     T.append({"start": _t, "end": _t + ln["dur"], "line": ln["text"], "file": ln["file"]})
     _t += ln["dur"] + GAP
@@ -470,12 +473,14 @@ _GRAIN = {}
 def grain(img_rgb, seed=0, amount=0.35):
     """Film grain so flat fills do not look like plastic."""
     import numpy as np
-    if seed not in _GRAIN:
+    key = (seed, img_rgb.size)
+    if key not in _GRAIN:
         rng = np.random.default_rng(100 + seed)
-        _GRAIN[seed] = rng.normal(0, 11, (H // 4, W // 4, 1)).astype(np.float32)
-    g = _GRAIN[seed]
-    small = Image.fromarray(np.repeat(np.clip(g + 128, 0, 255).astype(np.uint8), 3, axis=2))
-    big = small.resize(img_rgb.size, Image.NEAREST)
+        g = rng.normal(0, 11, (H // 4, W // 4)).astype(np.float32)
+        small = Image.fromarray(np.clip(g + 128, 0, 255).astype(np.uint8))
+        big = small.resize(img_rgb.size, Image.NEAREST)
+        _GRAIN[key] = np.asarray(big).astype(np.float32)[..., None] - 128.0
     a = np.asarray(img_rgb).astype(np.float32)
-    b = np.asarray(big).astype(np.float32) - 128.0
-    return Image.fromarray(np.clip(a + b * amount, 0, 255).astype(np.uint8))
+    a += _GRAIN[key] * amount
+    np.clip(a, 0, 255, out=a)
+    return Image.fromarray(a.astype(np.uint8))

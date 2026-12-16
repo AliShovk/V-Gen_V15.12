@@ -1,7 +1,7 @@
 """Synthesize the episode narration.
 
 Usage:
-    python tools/make_voice.py episodes/<slug>/lines.txt [--engine edge|piper] [--voice ru-RU-DmitryNeural]
+    python tools/make_voice.py episodes/<slug>/lines.txt [--engine piper|azure|edge] [--voice ru-RU-DmitryNeural]
 
 Writes voice/line_XX.wav + voice/lines.json (id, text, file, dur) — the engine and the
 audio mixer both build the timeline from that file, so re-running with another voice
@@ -13,12 +13,16 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 import settings as S  # noqa: E402
+from product import resources  # noqa: E402
+from product.voices import azure, normalize, speech_rate  # noqa: E402
 
 
 def duration(path):
@@ -35,12 +39,16 @@ def to_wav(src, dst):
     return duration(dst)
 
 
-def piper_line(text, dst):
+def piper_line(text, dst, rate="+0%"):
     piper = S.get("voice.piper_bin")
     model = S.get("voice.piper_model")
-    subprocess.run([piper, "-m", model, "-f", dst], input=text.encode("utf-8"),
-                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return duration(dst)
+    with tempfile.TemporaryDirectory() as tmp:
+        raw = os.path.join(tmp, "piper.wav")
+        subprocess.run([piper, "-m", model, "-f", raw,
+                        "--length-scale", str(100 / (100 + speech_rate(rate)))],
+                       input=(text + "\n").encode("utf-8"), env=dict(os.environ, PYTHONIOENCODING="utf-8"),
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return to_wav(raw, dst)
 
 
 async def edge_line(text, dst, voice, rate, retries):
@@ -64,11 +72,15 @@ async def edge_line(text, dst, voice, rate, retries):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("lines", help="txt file, one narration line per line")
-    ap.add_argument("--engine", default=S.get("voice.engine", "edge"), choices=["edge", "piper"])
+    ap.add_argument("--engine", default=S.get("voice.engine", "piper"), choices=["piper", "azure", "edge"])
     ap.add_argument("--voice", default=S.get("voice.voice", "ru-RU-DmitryNeural"))
-    ap.add_argument("--rate", default=S.get("voice.rate", "+30%"))
+    ap.add_argument("--rate", default=S.get("voice.rate", "+0%"))
     ap.add_argument("--out", default=S.get("paths.voice_dir", "voice"))
     args = ap.parse_args()
+    resources.bundled_path()
+    if args.engine == "piper" and not S.get("voice.piper_model"):
+        binary, model = resources.piper()
+        S.CFG["voice"].update(piper_bin=binary, piper_model=str(model))
 
     lines = [ln.strip() for ln in open(args.lines, encoding="utf-8") if ln.strip()]
     os.makedirs(args.out, exist_ok=True)
@@ -76,15 +88,21 @@ def main():
     for i, text in enumerate(lines):
         wav = os.path.join(args.out, f"line_{i:02d}.wav")
         if args.engine == "piper":
-            d = piper_line(text, wav)
+            d = piper_line(text, wav, args.rate)
+        elif args.engine == "azure":
+            with tempfile.TemporaryDirectory() as tmp:
+                raw = Path(tmp) / "azure.wav"
+                azure(text, raw, {"region": S.get("voice.region"), "name": args.voice,
+                                  "rate": speech_rate(args.rate)})
+                d = normalize(raw, Path(wav))
         else:
             mp3 = os.path.join(args.out, f"line_{i:02d}.mp3")
             d = asyncio.run(edge_line(text, mp3, args.voice, args.rate,
                                       int(S.get("voice.retries", 6))))
             d = to_wav(mp3, wav)
             os.remove(mp3)
+            time.sleep(0.8)
         meta.append({"id": i, "text": text, "file": wav, "dur": round(d, 3)})
-        time.sleep(0.8)
         print(f"{i}: {d:5.2f}s  {text[:50]}")
     json.dump(meta, open(os.path.join(args.out, "lines.json"), "w", encoding="utf-8"),
               ensure_ascii=False, indent=1)

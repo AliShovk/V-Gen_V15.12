@@ -2,7 +2,7 @@
 
 Пайплайн для коротких роликов **1080×1920 (Reels / Shorts / TikTok)**: сценарий → озвучка →
 покадровый рендер мультфильма → музыка и SFX → сборка mp4. Никаких видео-моделей, GPU и облачных
-сервисов: картинка рисуется кодом (Pillow), звук синтезируется (numpy/scipy), голос — Edge TTS.
+сервисов по умолчанию: картинка рисуется кодом (Pillow), звук синтезируется (NumPy/SciPy), голос — Piper.
 
 Два готовых примера (flat 2D, 26–27 с):
 
@@ -25,7 +25,7 @@
 | `episodes/<slug>/ep_ant.py` | Сцены серии: позы, камера, реквизит, UI-слой, таймлайн, рендер кадров |
 | `episodes/<slug>/audio.py` | Музыка (BPM из настроек), SFX, сведение с голосом по RMS |
 | `episodes/<slug>/lines.txt` | Текст реплик — единственный источник таймингов |
-| `tools/make_voice.py` | Озвучка: Edge TTS через прокси или Piper (офлайн), ретраи, `voice/lines.json` |
+| `tools/make_voice.py` | Озвучка Piper (офлайн) или Azure Speech, `voice/lines.json` |
 | `engine/preview_hook.py` | Превью-хук: обложка 1080×1920 + анимированный интро-хук (2.2 с) со своим SFX |
 | `tools/make_preview.py` | Собрать только превью (обложка + хук), в т.ч. для уже готового mp4 |
 | `tools/build.py` | Энкод, loudnorm, превью-хук, GIF-петля, контактный лист, ffprobe |
@@ -33,44 +33,18 @@
 
 ## Установка
 
-```bash
-git clone https://github.com/AliShovk/VIDEO_MULT.git
-cd VIDEO_MULT
-python -m pip install -r requirements.txt
-```
-
-Нужны **ffmpeg/ffprobe** в PATH (Windows: `winget install Gyan.FFmpeg` или распакованный билд),
-шрифт с кириллицей (по умолчанию `segoeuib.ttf` / `segoeui.ttf` в Windows).
-
-Edge TTS в РФ часто недоступен напрямую — укажите в `settings.json` свой прокси:
-
-```json
-"voice": { "proxy": "http://127.0.0.1:10809" }
-```
-
-Если прокси нет — переключите движок на офлайн: `"engine": "piper"` и укажите пути к
-`piper.exe` и модели `ru_RU-*-medium.onnx`.
+Запустите `setup.sh` или `setup.ps1` из корня репозитория по
+[руководству агента](../РУКОВОДСТВО_АГЕНТА.md). Оно описывает и выбор
+Azure Speech или импорта записи вместо Piper.
 
 ## Быстрый старт (пример серии)
 
 ```bash
-# 1. озвучка (создаст voice/line_XX.wav + voice/lines.json)
-python tools/make_voice.py episodes/ant_scale_02/lines.txt
-
-# 2. музыка + SFX + сведение
-python episodes/ant_scale_02/audio.py
-
-# 3. предпросмотр кадров (без рендера целиком)
-python episodes/ant_scale_02/ep_ant.py --preview
-
-# 4. рендер кадров (~2–3 мин на 800 кадров при 3 воркерах)
-python episodes/ant_scale_02/ep_ant.py --render
-
-# 5. сборка mp4 + превью + GIF + контактный лист
-python tools/build.py
+python tools/episode.py build ant_scale_02 --preview
+python tools/episode.py build ant_scale_02
 ```
 
-Результат: `out.mp4` (хук + эпизод), `preview_cover.png/.jpg`, `hook.mp4`,
+Результат в `out/ant_scale_02/`: `out.mp4` (хук + эпизод), `preview_cover.png/.jpg`, `hook.mp4`,
 `preview_loop.gif`, `contact_sheet.jpg`.
 
 Обложка и хук настраиваются в `episodes/<slug>/preview.json`: заголовок, кикер,
@@ -79,12 +53,18 @@ python tools/build.py
 
 ## Как сделать свою серию
 
-1. Скопируйте `episodes/ant_scale_02` → `episodes/<новый_slug>`.
-2. В `lines.txt` напишите 6–8 коротких реплик (по 8–14 слов), первая — хук с цифрой или парадоксом.
-3. `python tools/make_voice.py episodes/<slug>/lines.txt` — тайминги появятся сами.
-4. В `ep_ant.py` поправьте сцены: `scene0…sceneN`, список `SCENE_FN`, `CAMS`, `CAPS`. Каждая сцена —
-   функция от времени, никакого состояния: кадр можно отрендерить отдельно.
-5. `--preview`, смотрите `preview/full_*.png`, правьте, затем `--render` и `tools/build.py`.
+1. `python tools/episode.py new <slug>` создаст каркас без содержимого прошлых выпусков.
+2. По свежему брифу и `out/history.jsonl` заполните `plan.json`; запустите
+   `python tools/episode.py check <slug>`. Правила — в [AGENTS.md](../AGENTS.md).
+3. Напишите короткие реплики в `lines.txt`, сцены в `ep_<slug>.py` и настройте `audio.py`.
+4. Посмотрите `build <slug> --preview`; затем запустите `build <slug>` без флага.
+
+`build` проверяет сходство до озвучки и пополняет историю только после сборки.
+Рабочие папки `voice/` и `frames/` изолированы по slug; совпавшие входы
+переиспользуются. Укажите `--settings <путь>` для настроек TTS и шрифтов.
+На Linux команда использует DejaVu Sans, если настроенные по умолчанию
+Windows-шрифты заменяемы системными. Для своей записи: `--voice-from <папка>`
+с `lines.json` и соответствующими WAV PCM 16 бит, 44100 Гц (моно или стерео).
 
 Подробнее — [`docs/HOWTO.md`](docs/HOWTO.md). Все настройки — [`docs/SETTINGS.md`](docs/SETTINGS.md).
 
@@ -110,7 +90,7 @@ VIDEO_MULT/
 ├── engine/preview_hook.py      # обложка + анимированный превью-хук
 ├── episodes/ant_scale_02/      # серия «размером с муравья»
 ├── episodes/gravity_loss_03/   # серия про отключённую гравитацию
-├── tools/make_voice.py         # озвучка (Edge через прокси / Piper)
+├── tools/make_voice.py         # озвучка (Piper / Azure Speech)
 ├── tools/make_preview.py       # только превью (обложка + хук)
 ├── tools/build.py              # энкод + loudnorm + хук + превью
 ├── settings.json               # все настройки

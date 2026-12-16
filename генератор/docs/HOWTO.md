@@ -7,11 +7,13 @@ python -m pip install -r requirements.txt
 ffmpeg -version   # должен отвечать
 ```
 
-Проверьте `settings.json`: прокси для Edge TTS (или `"engine": "piper"`), шрифты, палитра.
+Проверьте `settings.json`: голос, шрифты и палитру. По умолчанию — Edge TTS
+с голосом `ru-RU-DmitryNeural`, без заданного прокси.
 
 ## 1. Сценарий — `lines.txt`
 
-6–8 реплик, каждая 8–14 слов. Формула, которая работает:
+Сначала `python tools/episode.py new <slug>`, затем составьте `plan.json` по
+[правилам агента](../../AGENTS.md). 6–8 реплик по 8–14 слов. Один из вариантов:
 
 1. **Хук** — вопрос или цифра, без разгона. «Что, если ты станешь размером с муравья?»
 2. **Первый факт** с числом и бытовым сравнением.
@@ -26,7 +28,7 @@ ffmpeg -version   # должен отвечать
 ## 2. Озвучка
 
 ```bash
-python tools/make_voice.py episodes/<slug>/lines.txt
+python tools/episode.py build <slug> --preview
 ```
 
 Скрипт кладёт `voice/line_XX.wav` и `voice/lines.json` (`id, text, file, dur`). Все тайминги
@@ -34,20 +36,14 @@ python tools/make_voice.py episodes/<slug>/lines.txt
 
 Частые проблемы:
 
-- `NoAudioReceived` — нет прокси/троттлинг. Проверьте `curl -x http://127.0.0.1:10809 https://api.ipify.org`,
-  скрипт сам ретраит 6 раз.
+- `NoAudioReceived` — проверьте доступ к Edge TTS. Если прямое подключение
+  недоступно, задайте рабочий `voice.proxy` или выберите `"engine": "piper"`.
 - Голос кажется медленным — поднимайте `rate` до `+35%`, но не выше.
 - Нужен женский — `--voice ru-RU-SvetlanaNeural`.
 
 ## 3. Сцены
 
-Скопируйте папку эпизода:
-
-```bash
-cp -r episodes/ant_scale_02 episodes/<slug>
-```
-
-В `ep_ant.py`:
+В своём `ep_<slug>.py` можно использовать такой набор примитивов:
 
 - `SCENE_FN` — список функций сцен, по одной на реплику (порядок = порядок реплик);
 - `CAMS` — камера на каждую сцену: `Cam(cx, cy, zoom)`. `cy ≈ 1250–1300` держит героя в нижней
@@ -73,17 +69,17 @@ F.circle(d, hands[0], 13, SKIN_S, INK, 5)                 # кисти пове�
 ## 5. Предпросмотр и рендер
 
 ```bash
-python episodes/<slug>/ep_ant.py --preview      # preview/full_*.png
+python tools/episode.py build <slug> --preview  # ключевые кадры в out/<slug>/preview/
 ```
 
 Смотрите **каждый** кадр: позы, перекрытия, читаемость титров. Правьте и повторяйте.
 
 ```bash
-python episodes/<slug>/ep_ant.py --render       # frames/f0000.png…
-python tools/build.py                           # out.mp4 + hook + cover + gif + sheet
+python tools/episode.py build <slug>            # out/<slug>/out.mp4 + хук и превью
 ```
 
-Рендер можно прерывать: повторный запуск пропустит уже готовые кадры.
+Рендер можно прерывать: повторный запуск пропустит уже готовые кадры
+только при совпадении отпечатка входов.
 
 ## 5.1 Превью-хук и обложка
 

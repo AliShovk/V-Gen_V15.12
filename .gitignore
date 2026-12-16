@@ -1,3 +1,6 @@
+/.venv/
+/dist/
+/генератор/product/assets/
 __pycache__/
 *.pyc
 *.pyo
@@ -9,6 +12,7 @@ Thumbs.db
 генератор/audio/
 генератор/voice/
 генератор/out*.mp4
+генератор/out/
 генератор/_build_*.mp4
 генератор/hook.mp4
 генератор/preview_cover.png
