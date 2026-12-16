@@ -243,6 +243,34 @@ class VoiceCacheTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
 class EpisodeTests(unittest.TestCase):
+    def test_bundled_mixes_follow_cold_short_scene_timing(self):
+        for slug in ("ant_leaf_01", "ant_scale_02", "gravity_loss_03"):
+            with self.subTest(slug=slug), tempfile.TemporaryDirectory() as tmp:
+                directory = Path(tmp)
+                (directory / "voice").mkdir()
+                sample = directory / "voice/line.wav"
+                duration = .4
+                sr = 44100
+                with wave.open(str(sample), "wb") as audio:
+                    audio.setparams((1, 2, sr, 0, "NONE", "not compressed"))
+                    audio.writeframes(struct.pack("<h", 2000) * round(sr * duration))
+                lines = [{"text": "Реплика", "dur": duration, "file": "voice/line.wav"}] * 7
+                (sample.parent / "lines.json").write_text(json.dumps(lines), encoding="utf-8")
+                settings = directory / "settings.json"
+                settings.write_text(json.dumps({
+                    "timeline": {"start": .05, "gap": .2, "min_duration": 0, "tail": .18},
+                    "audio": {"music_rms": 0, "sfx_rms": 0},
+                }), encoding="utf-8")
+                subprocess.run([sys.executable, ROOT / "episodes" / slug / "audio.py"], cwd=directory,
+                               env=dict(os.environ, VIDEO_MULT_SETTINGS=str(settings)),
+                               capture_output=True, text=True, check=True)
+                mix = pcm(directory / "audio/mix.wav")[:, 0]
+                speech_end = .05 + 6 * (duration + .2) + duration
+                self.assertGreater(abs(int(mix[round(sr * .1)])), 1000, "voice delayed past scene start")
+                self.assertAlmostEqual(len(mix) / sr, speech_end + .18, places=4)
+                self.assertGreater(abs(int(mix[round(sr * (speech_end - .02))])), 1000)
+                self.assertEqual(mix[round(sr * (speech_end + .02))], 0)
+
     def test_trim_silence_and_detect_music_masking(self):
         import numpy as np
 
