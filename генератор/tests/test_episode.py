@@ -243,6 +243,25 @@ class VoiceCacheTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
 class EpisodeTests(unittest.TestCase):
+    def test_no_hook_can_export_to_hook_mp4(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            frames = directory / "frames"
+            frames.mkdir()
+            for i in range(5):
+                Image.new("RGB", (64, 112), "coral").save(frames / f"f{i:04d}.png")
+            audio = directory / "mix.wav"
+            with wave.open(str(audio), "wb") as wav:
+                wav.setparams((1, 2, 44100, 0, "NONE", "not compressed"))
+                wav.writeframes(b"\0\0" * 7350)
+            result = subprocess.run(
+                [sys.executable, ROOT / "tools/build.py", "--frames", frames, "--audio", audio,
+                 "--no-cover", "--no-hook", "--out", "./hook.mp4"],
+                cwd=directory, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue((directory / "hook.mp4").is_file())
+
     def test_bundled_mixes_follow_cold_short_scene_timing(self):
         for slug in ("ant_leaf_01", "ant_scale_02", "gravity_loss_03"):
             with self.subTest(slug=slug), tempfile.TemporaryDirectory() as tmp:
